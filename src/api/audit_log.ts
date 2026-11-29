@@ -70,9 +70,10 @@ export function getAuditLogs(
 export async function downloadAuditLogExport(
   filters: AuditLogFilters,
   format: "csv" | "xlsx",
+  reason: string,
 ): Promise<void> {
   const session_key = localStorage.getItem("session_key");
-  const query = toQuery(filters, { format });
+  const query = toQuery(filters, { format, reason });
   const result = await fetch(API_ROOT + "/audit_log/export?" + query, {
     headers: { Authorization: `Bearer ${session_key}` },
   });
@@ -92,4 +93,32 @@ export async function downloadAuditLogExport(
   a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+/**
+ * 개인정보가 든 파일을 내려받기 전에 사유를 묻는다(IDX 내부관리규정).
+ * 취소하거나 너무 짧으면 null - 부르는 쪽은 다운로드를 멈춘다.
+ */
+export function askDownloadReason(): string | null {
+  const r = prompt(
+    "개인정보가 포함된 파일입니다.\n다운로드 사유를 입력해 주세요. (예: 학회 발표 자료 준비, 환자 요청)",
+  );
+  if (r == null) return null;
+  const t = r.trim();
+  if (t.length < 2) {
+    alert("다운로드 사유를 2자 이상 입력해 주세요.");
+    return null;
+  }
+  return t;
+}
+
+/** 화면에서 만들어 내려받는 파일의 사유를 감사 로그에 남긴다. 실패하면 파일을 만들지 않는다. */
+export function logDownload(body: {
+  reason: string;
+  kind: "patient_chart" | "hospital_measurements";
+  patient_id?: string;
+  hospital_id?: string;
+  count?: number;
+}): Promise<void> {
+  return jsonFetchWithSession(API_ROOT + "/audit_log/download", { method: "POST" }, body, false);
 }

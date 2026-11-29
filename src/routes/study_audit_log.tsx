@@ -7,6 +7,7 @@ import {
   AuditLogFilters,
   AuditStatus,
   downloadAuditLogExport,
+  askDownloadReason,
   getAuditLogs,
 } from "../api/audit_log";
 import { OutlinedButton, PrimaryButton } from "../components/button";
@@ -192,9 +193,11 @@ export default function StudyAuditLog() {
   };
 
   const handleDownload = async (format: "csv" | "xlsx") => {
+    const reason = askDownloadReason();
+    if (!reason) return;
     try {
       setDownloading(true);
-      await downloadAuditLogExport(effective, format);
+      await downloadAuditLogExport(effective, format, reason);
     } catch (error) {
       alert("Failed to download study log");
       console.error(error);
