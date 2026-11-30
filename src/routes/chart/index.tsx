@@ -455,6 +455,8 @@ export default function ChartRoute() {
   };
 
   if (!patientQuery.data) return <div>Loading...</div>;
+  // 안경처방전으로만 등록해 성별·생년월일이 빈 환자. 나이·또래 기준이 없어 곡선과 백분위를 못 그린다.
+  const noProfile = !patientQuery.data.date_of_birth || !patientQuery.data.sex;
 
   return (
     <ChartPageRoot>
@@ -474,7 +476,7 @@ export default function ChartRoute() {
             <h1 style={{ fontWeight: "normal" }}>{ko ? "근시경과곡선차트" : "Eye growth chart"}</h1>
             <span>{new Date().toLocaleDateString()}</span>
             <StudyButtons patientId={patientId!} />
-            {user?.rx_pilot && (
+            {user?.rx_pilot && !noProfile && (
               <PrimaryButton
                 onClick={() => setExplainOpen(true)}
                 // 옆 '연구' 버튼과 같은 모양, 색만 주황 - 초록 버튼들 사이에서 눈에 띄게.
@@ -646,6 +648,13 @@ export default function ChartRoute() {
         </ReferenceRow>
         <ChartAndListWrapper>
           <ChartWrapper>
+            {noProfile ? (
+              <div style={{ padding: 24, background: "#fff7ed", border: "1px solid #fed7aa", borderRadius: 12, lineHeight: 1.6 }}>
+                <b>성별·생년월일이 아직 없어 성장곡선을 그릴 수 없습니다.</b>
+                <br />
+                보호자가 마이오닥 앱에서 처방전 QR 을 연결하면 자동으로 채워집니다. 환자 목록에서 이 환자의 수정(연필) 버튼으로 직접 넣을 수도 있습니다.
+              </div>
+            ) : (
             <Chart
               displayAxialLength={displayAxialLength}
               refractiveErrorType={refractiveErrorType}
@@ -665,12 +674,15 @@ export default function ChartRoute() {
                 setTargetCanvas(canvas);
               }}
             />
+            )}
+            {!noProfile && (
             <MagnifyingGlass
               targetCanvas={targetCanvas}
               zoom={2}
               height={160}
               width={160}
             />
+            )}
           </ChartWrapper>
           {!(displayAxialLength && refractiveErrorType) && (
             <MeasurementListWrapper
@@ -700,7 +712,7 @@ export default function ChartRoute() {
                     : handleDeleteRefractiveError
                 }
               />
-              {displayAxialLength && (
+              {displayAxialLength && !noProfile && (
                 <RecentALGrowth
                   measurement={sortedAxialLength}
                   dateOfBirth={patientQuery.data.date_of_birth}
@@ -726,12 +738,12 @@ export default function ChartRoute() {
             </MeasurementListWrapper>
           )}
         </ChartAndListWrapper>
-        <PercentileSummary
+        {!noProfile && <PercentileSummary
           sortedAxialLengthMeasurement={sortedAxialLength}
           patientBirthday={new Date(patientQuery.data.date_of_birth)}
           patientSex={patientQuery.data.sex}
           referenceEthnicity={referenceEthnicity}
-        />
+        />}
         <PrescriptionList />
         <TreatmentList edit={edit} />
         <PatientDataInput patientId={patientId!} edit={edit} />
@@ -984,7 +996,7 @@ async function generateXlsx(
   });
   patientDataWorksheet.addRow({
     key: "date_of_birth",
-    value: patient.date_of_birth.split("T")[0],
+    value: (patient.date_of_birth ?? "").split("T")[0],
   });
   patientDataWorksheet.addRow({
     key: "sex",

@@ -50,7 +50,7 @@ export default function PrescriptionPrint() {
   const nearOn = Object.values(rx.near).some((v) => v != null) || rx.add_od != null;
   const D: DocData = {
     name,
-    age: ageStr(ageAt(rx.patient.date_of_birth.slice(0, 10), rx.prescribed_on)),
+    age: rx.patient.date_of_birth ? ageStr(ageAt(rx.patient.date_of_birth.slice(0, 10), rx.prescribed_on)) : "",
     date: rx.prescribed_on,
     pd: rx.pd_far != null ? String(rx.pd_far) : "",
     npd: rx.pd_near != null ? String(rx.pd_near) : "",

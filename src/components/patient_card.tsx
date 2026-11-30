@@ -234,10 +234,11 @@ export function PatientCard({
         </IconGroup>
       </CardHeader>
       <BadgeRow>
-        <MaskedDob value={dateOfBirth} />
-        <SexBadge $sex={sex}>
+        {/* 처방전으로만 등록한 환자는 비어 있을 수 있다(앱 연결이나 수정에서 채운다). */}
+        {dateOfBirth ? <MaskedDob value={dateOfBirth} /> : <DateBadge>생년월일 없음</DateBadge>}
+        {sex && <SexBadge $sex={sex}>
           {sex === "M" ? "♂" : "♀"} {sex === "M" ? "Male" : "Female"}
-        </SexBadge>
+        </SexBadge>}
       </BadgeRow>
     </CardDiv>
   );

@@ -137,8 +137,8 @@ function PatientList() {
           <PatientCard
             key={patient.id}
             registration={patient.registration_number}
-            dateOfBirth={patient.date_of_birth.split("T")[0]}
-            sex={patient.sex === "male" ? "M" : "F"}
+            dateOfBirth={(patient.date_of_birth ?? "").split("T")[0]}
+            sex={patient.sex === "male" ? "M" : patient.sex === "female" ? "F" : ""}
             onClick={() => navigate(`/chart/${patient.id}?edit=false`)}
             onDelete={() => {
               setDeleteTargetPatient(patient);

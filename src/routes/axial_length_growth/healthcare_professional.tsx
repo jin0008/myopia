@@ -796,8 +796,8 @@ function PatientList({
             <PatientCard
               key={patient.id}
               registration={patient.registration_number}
-              dateOfBirth={patient.date_of_birth.split("T")[0]}
-              sex={patient.sex === "male" ? "M" : "F"}
+              dateOfBirth={(patient.date_of_birth ?? "").split("T")[0]}
+              sex={patient.sex === "male" ? "M" : patient.sex === "female" ? "F" : ""}
               linked={(patient.appLinkCount ?? 0) > 0}
               memo={patient.memo}
               onMemo={() => setMemoPatient(patient)}
@@ -805,8 +805,8 @@ function PatientList({
               onEdit={() => {
                 setEditPatientData({
                   id: patient.id,
-                  date_of_birth: patient.date_of_birth.split("T")[0],
-                  sex: patient.sex,
+                  date_of_birth: (patient.date_of_birth ?? "").split("T")[0],
+                  sex: patient.sex ?? "",
                 });
               }}
               onDelete={() => {
@@ -908,6 +908,7 @@ function PatientList({
                   })
                 }
               >
+                {!editPatientData.sex && <option value="">-</option>}
                 <option value="male">male</option>
                 <option value="female">female</option>
               </TextInput>
@@ -918,7 +919,14 @@ function PatientList({
               Cancel
             </PrimaryNagativeButton>
             <PrimaryButton
-              onClick={() => updatePatientMutation.mutate(editPatientData)}
+              // 처방전으로만 등록한 환자는 빈 칸이 있다 - 빈 칸은 보내지 않는다.
+              onClick={() =>
+                updatePatientMutation.mutate({
+                  ...editPatientData,
+                  date_of_birth: editPatientData.date_of_birth || undefined,
+                  sex: editPatientData.sex || undefined,
+                })
+              }
             >
               Confirm
             </PrimaryButton>

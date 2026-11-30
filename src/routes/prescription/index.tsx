@@ -187,7 +187,8 @@ export default function PrescriptionPage() {
   const [sex, setSex] = useState<"" | "male" | "female">("");
   const [dob, setDob] = useState("");
   const [date, setDate] = useState(todayKst());
-  const [found, setFound] = useState<null | { linked: boolean }>(null);
+  // dob·sex: 병원 기록에 그 값이 있어 잠그는지.
+  const [found, setFound] = useState<null | { linked: boolean; dob: boolean; sex: boolean }>(null);
   // 처방의: 설정의 목록에서 고른다. 기기에 기억해 둔다(그 PC 는 대개 같은 의사가 쓴다).
   const [docId, setDocId] = useState(() => localStorage.getItem("rx_doc") ?? "");
   // 처방
@@ -253,9 +254,10 @@ export default function PrescriptionPage() {
       // 그 사이 번호를 바꿨으면 늦게 온 답을 버린다 - 다른 환자 생년월일로 잠기면 안 된다.
       if (asked !== regNoRef.current.trim()) return;
       if (r.exists) {
-        setFound({ linked: r.patient.linked });
-        setDob(r.patient.date_of_birth.slice(0, 10));
-        setSex(r.patient.sex);
+        // 비어 있는 칸(처방전으로만 등록한 환자)은 이번에 적을 수 있게 열어 둔다.
+        setFound({ linked: r.patient.linked, dob: r.patient.date_of_birth != null, sex: r.patient.sex != null });
+        setDob(r.patient.date_of_birth?.slice(0, 10) ?? "");
+        setSex(r.patient.sex ?? "");
       }
     } catch {
       /* 못 찾으면 새 환자로 적는다 */
@@ -276,8 +278,8 @@ export default function PrescriptionPage() {
   const missing = [
     !regNo.trim() && "차트번호",
     !name.trim() && "이름",
-    !sex && "성별",
-    !isRealDate(dob) && "생년월일",
+    // 성별·생년월일은 비워도 된다(새 환자는 보호자가 앱에서 QR 을 연결할 때 채워진다). 적었으면 맞는 날짜여야 한다.
+    !!dob && !isRealDate(dob) && "생년월일(형식)",
     (!isRealDate(date) || date > todayKst()) && "처방일",
   ].filter(Boolean) as string[];
 
@@ -294,8 +296,8 @@ export default function PrescriptionPage() {
       const a = nearOn ? parseNum(fmtPow(add)) : null;
       const r = await issuePrescription({
         registration_number: regNo.trim(),
-        date_of_birth: dob,
-        sex: sex as "male" | "female",
+        date_of_birth: dob || null,
+        sex: sex || null,
         prescribed_on: date,
         far: toEye(rows.d_od, rows.d_os),
         near: nearOn ? toEye(near.n_od, near.n_os) : {},
@@ -386,16 +388,16 @@ export default function PrescriptionPage() {
               <input style={inp(miss(!name.trim()))} value={name} onChange={(e) => setName(e.target.value)} />
             </label>
             <label style={{ fontSize: 12, color: C.muted }}>
-              성별 *
-              <select style={inp(miss(!sex))} value={sex} disabled={locked || !!found} onChange={(e) => setSex(e.target.value as "male" | "female")}>
+              성별
+              <select style={inp()} value={sex} disabled={locked || !!found?.sex} onChange={(e) => setSex(e.target.value as "male" | "female")}>
                 <option value="">-</option>
                 <option value="male">남</option>
                 <option value="female">여</option>
               </select>
             </label>
             <label style={{ fontSize: 12, color: C.muted }}>
-              생년월일 * <span style={{ color: C.accent }}>{age && `만 ${age}`}</span>
-              <input inputMode="numeric" placeholder="YYYY-MM-DD" maxLength={10} style={inp(miss(!isRealDate(dob)) || (dob.length === 10 && !isRealDate(dob)))} value={dob} disabled={locked || !!found} onChange={(e) => setDob(maskDate(e.target.value, dob))} />
+              생년월일 <span style={{ color: C.accent }}>{age && `만 ${age}`}</span>
+              <input inputMode="numeric" placeholder="YYYY-MM-DD" maxLength={10} style={inp(dob.length === 10 && !isRealDate(dob))} value={dob} disabled={locked || !!found?.dob} onChange={(e) => setDob(maskDate(e.target.value, dob))} />
             </label>
             <label style={{ fontSize: 12, color: C.muted }}>
               처방일 *
@@ -407,7 +409,7 @@ export default function PrescriptionPage() {
               등록된 환자입니다. {found.linked ? "보호자 앱과 연동되어 있어 처방이 앱에도 보입니다." : "앱 미연동 - 이 아이 전용 연동 QR 이 찍힙니다."}
             </p>
           )}
-          <p style={{ fontSize: 11.5, color: C.muted, margin: "6px 0 0" }}>차트번호·성별·생년월일은 기록용이며, 처방전에는 이름과 처방일 기준 만 나이만 인쇄됩니다.</p>
+          <p style={{ fontSize: 11.5, color: C.muted, margin: "6px 0 0" }}>성별·생년월일은 비워도 됩니다. 비우면 처방전에 나이가 빠지고, 보호자가 마이오닥 앱에서 처방전 QR 을 연결할 때 채워집니다. 처방전에는 이름과 처방일 기준 만 나이만 인쇄됩니다.</p>
 
           <div style={sec}>
             <h2 style={h2}>처방의</h2>

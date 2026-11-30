@@ -36,18 +36,18 @@ export interface Prescription {
 
 export interface PrescriptionListItem extends Prescription {
   registration_number: string;
-  sex: "male" | "female";
+  sex: "male" | "female" | null;
 }
 
 export interface PrescriptionDetail extends Prescription {
-  patient: { registration_number: string; date_of_birth: string; sex: "male" | "female"; linked: boolean };
+  patient: { registration_number: string; date_of_birth: string | null; sex: "male" | "female" | null; linked: boolean };
   hospital: { name: string; address: string | null; phone: string | null };
 }
 
 export interface NewPrescription {
   registration_number: string;
-  date_of_birth: string;
-  sex: "male" | "female";
+  date_of_birth: string | null;
+  sex: "male" | "female" | null;
   prescribed_on: string;
   far: Partial<EyeRx>;
   near: Partial<EyeRx>;
@@ -69,7 +69,7 @@ export interface IssueResult {
 
 export type LookupResult =
   | { exists: false }
-  | { exists: true; patient: { id: string; date_of_birth: string; sex: "male" | "female"; linked: boolean } };
+  | { exists: true; patient: { id: string; date_of_birth: string | null; sex: "male" | "female" | null; linked: boolean } };
 
 export const lookupPatient = (registration_number: string) =>
   jsonFetchWithSession<LookupResult>(API_ROOT + "/patient/prescriptions/lookup", { method: "POST" }, { registration_number });
