@@ -6,7 +6,6 @@ import { MOBILE_MEDIA } from "../lib/constants";
 import { UserContext } from "../App";
 import { useLanguage } from "../lib/language_context";
 import ArrowForward from "@mui/icons-material/ArrowForward";
-import ReceiptLong from "@mui/icons-material/ReceiptLong";
 import childImage from "../assets/child-placeholder.webp";
 import doctorImage from "../assets/doctor-placeholder.webp";
 
@@ -202,8 +201,8 @@ export default function ProfileChoice() {
               navigate("/prescription");
             }}
           >
-            <CardImage style={{ background: "linear-gradient(135deg, #eef4fa 0%, #dde9f5 50%, #c9dcef 100%)" }}>
-              <ReceiptLong style={{ fontSize: 120, color: "#1f5f8b", opacity: 0.85 }} />
+            <CardImage style={{ background: "#eef1f4" }}>
+              <img src="/prescription_card.jpg" alt="안경처방전 예시" style={{ objectFit: "contain", padding: "8px 0", boxSizing: "border-box", filter: "drop-shadow(0 2px 6px rgba(0,0,0,.15))" }} />
             </CardImage>
             <CardContent>
               <CardTitle style={{ fontStyle: "italic" }}>
@@ -211,8 +210,8 @@ export default function ProfileChoice() {
               </CardTitle>
               <CardDescription>
                 {isKorean
-                  ? "안축장 기록 없이 바로 안경처방전을 발행하고 A4·엽서·명함 크기로 인쇄합니다. 마이오닥 연동 QR 이 함께 찍힙니다."
-                  : "Issue a glasses prescription and print it as A4, postcard or business card, with a Myodoc link QR."}
+                  ? "안축장 기록 없이 바로 안경처방전을 발행합니다. 마이오닥 연동 QR 이 함께 찍힙니다."
+                  : "Issue a glasses prescription right away, with a Myodoc link QR."}
               </CardDescription>
               <ChooseButton>
                 {isKorean ? "선택" : "Choose"} <ArrowForward style={{ fontSize: "18px" }} />

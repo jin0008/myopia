@@ -128,6 +128,16 @@ const AppCard = styled(GraphCard)`
   margin-top: 24px;
 `;
 
+const RxSample = styled.img`
+  display: block;
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  height: auto;
+  border-radius: 12px;
+  border: 1px solid #e5e9ee;
+`;
+
 const SVGContainer = styled.div`
   width: 100%;
   overflow: hidden;
@@ -567,6 +577,16 @@ export default function Home() {
           </LegendItem>
         </LegendWrapper>
       </GraphCard>
+
+      <AppCard>
+        <GraphTitle>안경처방전 발행</GraphTitle>
+        <GraphDescription>
+          진료 화면에서 바로 안경처방전을 발행합니다.
+          처방전에 찍힌 마이오닥 QR을 보호자가 휴대폰으로 찍으면 처방 내용이 앱에
+          자동으로 들어갑니다.
+        </GraphDescription>
+        <RxSample src="/prescription_card.jpg" alt="안경처방전 예시 - 아래에 마이오닥 연동 QR" loading="lazy" />
+      </AppCard>
 
       <AppCard>
         <AppDownloadQr
