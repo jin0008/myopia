@@ -72,9 +72,12 @@ export const REM_CHIPS = [
 
 /** 예전 기본 문구. 병원 양식에 이 글 그대로 저장돼 있으면 새 기본값으로 바꿔 보인다
  *  (손대지 않은 기본값이 저장된 것이라, 병원이 고친 글은 건드리지 않는다). */
-export const OLD_DEFAULTS: Partial<Record<keyof RxSettings, string>> = {
-  valid: "본 처방전은 처방일로부터 3개월 이내에 조제하십시오.\n조제 후 불편감이 있으면 내원하십시오.",
-  qrText: "마이오닥 앱에 가입하면 아이의 안경 처방과 근시 진행을 한곳에서 볼 수 있습니다.",
+export const OLD_DEFAULTS: Partial<Record<keyof RxSettings, string[]>> = {
+  valid: ["본 처방전은 처방일로부터 3개월 이내에 조제하십시오.\n조제 후 불편감이 있으면 내원하십시오."],
+  qrText: [
+    "마이오닥 앱에 가입하면 아이의 안경 처방과 근시 진행을 한곳에서 볼 수 있습니다.",
+    "마이오닥 앱에 가입하면 처방전을 확인할 수 있습니다.",
+  ],
 };
 
 export function defaultSettings(hospital: { name: string; address: string | null; phone: string | null }): RxSettings {
@@ -87,7 +90,7 @@ export function defaultSettings(hospital: { name: string; address: string | null
     accent: "#1f5f8b",
     valid: VALID_DEFAULT,
     qrOn: true,
-    qrText: "마이오닥 앱에 가입하면 처방전을 확인할 수 있습니다.",
+    qrText: "마이오닥 앱에 가입하여 처방전을 확인해보세요",
     blocks: [{ on: true, title: "처음 안경 착용 안내", body: PRESETS["처음 안경 착용 안내"] }],
     remChips: REM_CHIPS.slice(),
   };

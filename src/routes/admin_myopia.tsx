@@ -370,7 +370,7 @@ function HospitalCard({
       const hospitalName = hospital.name + " (" + hospital.code + ")";
       data.forEach((patient: any) => {
         const registrationNumber = patient.registration_number;
-        const dateOfBirth = patient.date_of_birth.split("T")[0];
+        const dateOfBirth = (patient.date_of_birth ?? "").split("T")[0];
         const sex = patient.sex;
         const ethnicity =
           ethnicityIdToName.get(patient.ethnicity_id) || "Unknown";
