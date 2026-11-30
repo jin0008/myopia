@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { UserContext } from "../../App";
@@ -7,10 +7,11 @@ import NotLoggedIn from "../../components/not_logged_in";
 import { APP_DOWNLOAD_URL } from "../../components/app_download_qr";
 import { HttpError } from "../../lib/fetch";
 import { isRealDate, maskDate, ageAt, ageStr, fmtD, fmtPow, hasPower, hasTok, parseEmrRx, okAxis, okPow, parseNum, toggleTok, transpose } from "../../lib/rx";
-import { issuePrescription, listPrescriptions, lookupPatient, type Base, type EyeRx } from "../../api/prescription";
+import { issuePrescription, listPrescriptions, lookupPatient, type Base, type EyeRx, type PrescriptionListItem } from "../../api/prescription";
 import { CARD_REM_MAX, FOOT_PRESETS, emptyRow, type DocData, type Row } from "./doc";
 import { PrintArea, SizePicker, Stage, usePaperSize, useRxSettings } from "./stage";
 import { SettingsDialog } from "./settings";
+import { RxRows, miniBtn } from "./rows";
 
 /* ------------------------------------------------------------------ *
  * 안경처방전 발행. 교수님 양식(안경처방전.html)처럼 왼쪽 입력, 오른쪽 실물
@@ -32,6 +33,13 @@ function toEye(od: Row, os: Row): Partial<EyeRx> {
     base_od: n(od.prism) ? b(od) : null, base_os: n(os.prism) ? b(os) : null,
   };
 }
+
+/** 서버 숫자 → 입력칸 글자(불러오기). */
+function fromEye(e: EyeRx, eye: "od" | "os"): Row {
+  const n = (v: number | null) => (v == null ? "" : String(v));
+  return { sph: fmtD(e[`sph_${eye}`]), cyl: fmtD(e[`cyl_${eye}`]), axis: n(e[`axis_${eye}`]), prism: n(e[`prism_${eye}`]), base: e[`base_${eye}`] ?? "" };
+}
+const hasEye = (e: EyeRx) => Object.values(e).some((v) => v != null);
 
 function rowBad(r: Row) {
   const p = parseNum(r.prism);
@@ -56,11 +64,6 @@ const sel = (bad = false): React.CSSProperties => ({
   backgroundImage: CHEVRON, backgroundRepeat: "no-repeat", backgroundPosition: "right 8px center",
   padding: "6px 22px 6px 8px", textAlign: "center", textAlignLast: "center",
 });
-/** 표 위의 작은 보조 버튼(직접 입력, ±Cyl 변환). */
-const miniBtn: React.CSSProperties = {
-  fontSize: 12, fontWeight: 600, padding: "4px 10px", borderRadius: 14, cursor: "pointer",
-  border: `1px solid ${C.line}`, background: "white", color: C.accent, fontFamily: "inherit",
-};
 const h2: React.CSSProperties = { fontSize: 12, fontWeight: 600, letterSpacing: ".12em", color: C.muted, margin: "0 0 10px" };
 const sec: React.CSSProperties = { paddingTop: 16, marginTop: 16, borderTop: `1px dashed ${C.line}` };
 const chip = (on: boolean): React.CSSProperties => ({
@@ -216,6 +219,8 @@ export default function PrescriptionPage() {
   const [issued, setIssued] = useState<null | { id: string; invite: { url: string; expires_at: string } | null }>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  // 오류가 아닌 알림(불러오기 완료 등). 빨간 msg 와 나눠 보인다.
+  const [info, setInfo] = useState<string | null>(null);
   // EMR 차트 붙여넣기. 읽은 값은 칸에 넣고, 못 읽은 값은 여기 적어 의사가 고치게 한다.
   const [emr, setEmr] = useState("");
   const [emrMsg, setEmrMsg] = useState<string | null>(null);
@@ -226,6 +231,11 @@ export default function PrescriptionPage() {
     if (r.pd) setPd(r.pd);
     setEmrMsg(r.warn.length ? "채웠습니다. 확인할 것: " + r.warn.join(" ") : "채웠습니다. 칸을 확인해 주세요.");
   };
+  // 차트번호로 찾은 환자의 지난 처방(불러오기용).
+  const [history, setHistory] = useState<PrescriptionListItem[] | null>(null);
+  // 최근 발행 목록의 차트번호 검색. null 이면 병원 전체 최근 50건.
+  const [searchNo, setSearchNo] = useState("");
+  const [searched, setSearched] = useState<null | { no: string; rows: PrescriptionListItem[] }>(null);
   const [printNonce, setPrintNonce] = useState(0);
   const [showMissing, setShowMissing] = useState(false);
 
@@ -257,11 +267,23 @@ export default function PrescriptionPage() {
     if (printNonce) window.print();
   }, [printNonce]);
 
-  const lookup = async () => {
+  // 환자 차트의 [새 처방 발행] 으로 오면 그 차트번호로 시작한다.
+  const location = useLocation();
+  useEffect(() => {
+    const no = (location.state as { regNo?: string } | null)?.regNo;
+    if (!no) return;
+    setRegNo(no);
+    regNoRef.current = no;
+    lookup(no);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const lookup = async (no: string = regNo) => {
     setFound(null);
-    if (!regNo.trim() || locked) return;
+    setHistory(null);
+    if (!no.trim() || locked) return;
     try {
-      const asked = regNo.trim();
+      const asked = no.trim();
       const r = await lookupPatient(asked);
       // 그 사이 번호를 바꿨으면 늦게 온 답을 버린다 - 다른 환자 생년월일로 잠기면 안 된다.
       if (asked !== regNoRef.current.trim()) return;
@@ -270,9 +292,38 @@ export default function PrescriptionPage() {
         setFound({ linked: r.patient.linked, dob: r.patient.date_of_birth != null, sex: r.patient.sex != null });
         setDob(r.patient.date_of_birth?.slice(0, 10) ?? "");
         setSex(r.patient.sex ?? "");
+        const past = await listPrescriptions(r.patient.id);
+        if (asked === regNoRef.current.trim()) setHistory(past);
       }
     } catch {
       /* 못 찾으면 새 환자로 적는다 */
+    }
+  };
+
+  /** 지난 처방을 칸에 채운다. 고쳐서 새로 발행한다(지난 처방은 그대로 남는다). */
+  const loadPast = (r: PrescriptionListItem) => {
+    if (locked) return;
+    setRows({ d_od: fromEye(r.far, "od"), d_os: fromEye(r.far, "os"), n_od: fromEye(r.near, "od"), n_os: fromEye(r.near, "os") });
+    setPd(r.pd_far == null ? "" : String(r.pd_far));
+    const near = hasEye(r.near) || r.add_od != null;
+    setNearOn(near);
+    // 근용 칸이 저장돼 있으면 그 값을 그대로 쓴다(자동계산으로 다시 만들면 손으로 고친 값이 사라진다).
+    setNearAuto(!hasEye(r.near));
+    setAdd(r.add_od == null ? "" : fmtD(r.add_od));
+    setNpd(r.pd_near == null ? "" : String(r.pd_near));
+    setRemarks(r.note ?? "");
+    setMsg(null);
+    setInfo(`${r.prescribed_on} 처방을 불러왔습니다. 이름을 넣고, 확인·수정한 뒤 발행하세요.`);
+  };
+
+  const search = async () => {
+    const no = searchNo.trim();
+    if (!no) { setSearched(null); return; }
+    try {
+      const r = await lookupPatient(no);
+      setSearched({ no, rows: r.exists ? await listPrescriptions(r.patient.id) : [] });
+    } catch {
+      setSearched({ no, rows: [] });
     }
   };
 
@@ -360,10 +411,10 @@ export default function PrescriptionPage() {
   };
 
   const reset = () => {
-    setRegNo(""); setName(""); setSex(""); setDob(""); setDate(todayKst()); setFound(null);
+    setRegNo(""); setName(""); setSex(""); setDob(""); setDate(todayKst()); setFound(null); setHistory(null);
     setRows({ d_od: emptyRow(), d_os: emptyRow(), n_od: emptyRow(), n_os: emptyRow() });
     setPd(""); setNearOn(false); setAdd(""); setNpd(""); setRemarks(""); setValid(null); setEmr(""); setEmrMsg(null);
-    setIssued(null); setMsg(null); setShowMissing(false);
+    setIssued(null); setMsg(null); setInfo(null); setShowMissing(false);
   };
 
   const miss = (bad: boolean) => showMissing && bad;
@@ -403,6 +454,7 @@ export default function PrescriptionPage() {
         <style>{"@media (max-width: 900px){.rx-app{grid-template-columns:1fr!important}}"}</style>
         <div style={{ background: "white", borderRadius: 12, padding: 18, border: `1px solid ${C.line}` }}>
           {msg && <p role="alert" style={{ color: C.danger, margin: "0 0 10px", fontSize: 13.5 }}>{msg}</p>}
+          {info && !msg && !locked && <p role="status" style={{ color: "#00875a", margin: "0 0 10px", fontSize: 13.5 }}>{info}</p>}
           {locked && (
             <div style={{ background: "#e8f5ee", border: "1px solid #b7e1c8", borderRadius: 8, padding: 10, marginBottom: 12, fontSize: 13.5 }}>
               발행했습니다. {issued?.invite ? "처방전에 이 아이 전용 연동 QR 이 찍힙니다." : "보호자 앱에도 바로 보입니다."}
@@ -415,7 +467,7 @@ export default function PrescriptionPage() {
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
             <label style={{ fontSize: 12, color: C.muted }}>
               차트번호 * <small>(병원 등록번호)</small>
-              <input style={inp(miss(!regNo.trim()))} value={regNo} disabled={locked} onChange={(e) => { setRegNo(e.target.value); setFound(null); }} onBlur={lookup} />
+              <input style={inp(miss(!regNo.trim()))} value={regNo} disabled={locked} onChange={(e) => { setRegNo(e.target.value); setFound(null); setHistory(null); }} onBlur={() => lookup()} />
             </label>
             <label style={{ fontSize: 12, color: C.muted }}>
               이름 * <small>(인쇄용, 저장 안 함)</small>
@@ -442,6 +494,13 @@ export default function PrescriptionPage() {
             <p style={{ fontSize: 12.5, color: "#00875a", margin: "6px 0 0" }}>
               등록된 환자입니다. {found.linked ? "보호자 앱과 연동되어 있어 처방이 앱에도 보입니다." : "앱 미연동 - 이 아이 전용 연동 QR 이 찍힙니다."}
             </p>
+          )}
+          {history && history.length > 0 && (
+            <div style={{ marginTop: 10, border: `1px solid ${C.line}`, borderRadius: 10, overflow: "hidden" }}>
+              <div style={{ fontSize: 12.5, fontWeight: 600, color: C.muted, padding: "8px 10px", background: C.field }}>이 환자의 지난 처방 {history.length}건</div>
+              <RxRows rows={history.slice(0, 5)} onLoad={locked ? undefined : loadPast} onPrint={(id) => navigate(`/prescription/${id}/print`)} compact />
+              {history.length > 5 && <div style={{ fontSize: 12, color: C.muted, padding: "6px 10px" }}>더 오래된 처방은 아래 '최근 발행'에서 차트번호로 찾을 수 있습니다.</div>}
+            </div>
           )}
           <p style={{ fontSize: 11.5, color: C.muted, margin: "6px 0 0" }}>성별·생년월일은 비워도 됩니다. 비우면 처방전에 나이가 빠지고, 보호자가 마이오닥 앱에서 처방전 QR 을 연결할 때 채워집니다. 처방전에는 이름과 처방일 기준 만 나이만 인쇄됩니다.</p>
 
@@ -573,19 +632,32 @@ export default function PrescriptionPage() {
       </div>
 
       <section style={{ padding: "0 20px 48px", maxWidth: 1100 }}>
-        <h2 style={{ fontSize: 17 }}>최근 발행</h2>
-        {recent.data?.length === 0 && <p style={{ color: "#888" }}>아직 발행한 처방전이 없습니다.</p>}
-        <ul style={{ listStyle: "none", padding: 0, margin: 0, background: "white", borderRadius: 12 }}>
-          {recent.data?.map((r) => (
-            <li key={r.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 14px", borderBottom: `1px solid #eee`, gap: 12 }}>
-              <span>
-                <b>{r.registration_number}</b> · {r.prescribed_on} · {r.prescriber_name}
-                <span style={{ color: "#888", fontSize: 13 }}> · OD {fmtD(r.far.sph_od) || "-"} / OS {fmtD(r.far.sph_os) || "-"}{r.remark_tags.length ? ` · ${r.remark_tags.join(", ")}` : ""}</span>
-              </span>
-              <button type="button" onClick={() => navigate(`/prescription/${r.id}/print`)} style={{ padding: "6px 12px" }}>다시 인쇄</button>
-            </li>
-          ))}
-        </ul>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", margin: "18px 0 10px" }}>
+          <h2 style={{ fontSize: 17, margin: 0 }}>{searched ? `차트번호 ${searched.no} 처방 기록` : "최근 발행"}</h2>
+          <span style={{ flex: 1 }} />
+          <input
+            style={{ ...inp(), width: 200, background: "white" }}
+            placeholder="차트번호로 과거 기록 찾기"
+            value={searchNo}
+            onChange={(e) => setSearchNo(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") search(); }}
+          />
+          <button type="button" style={miniBtn} onClick={search}>찾기</button>
+          {searched && <button type="button" style={miniBtn} onClick={() => { setSearched(null); setSearchNo(""); }}>전체 보기</button>}
+        </div>
+        {(searched ? searched.rows : recent.data)?.length === 0 && (
+          <p style={{ color: "#888" }}>{searched ? "이 차트번호로 발행한 처방전이 없습니다." : "아직 발행한 처방전이 없습니다."}</p>
+        )}
+        <div style={{ background: "white", borderRadius: 12, overflow: "hidden" }}>
+          <RxRows rows={(searched ? searched.rows : recent.data) ?? []} onLoad={locked ? undefined : (r) => {
+            // 다른 환자의 지난 처방을 불러오면 환자 정보도 그 환자로 맞춘다.
+            setRegNo(r.registration_number);
+            regNoRef.current = r.registration_number;
+            lookup(r.registration_number);
+            loadPast(r);
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }} onPrint={(id) => navigate(`/prescription/${id}/print`)} />
+        </div>
       </section>
 
       <PrintArea D={D} S={S} size={size} />

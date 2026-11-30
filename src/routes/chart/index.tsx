@@ -24,6 +24,7 @@ import { RecentALGrowth } from "./RecentALGrowth";
 import { PercentileSummary } from "./PercentileSummary";
 import { StudyButtons } from "./StudyButtons";
 import { PrescriptionList } from "./PrescriptionList";
+import { HospitalRxList } from "./HospitalRxList";
 import { TreatmentList } from "./TreatmentList";
 import { PatientMemo } from "./PatientMemo";
 import { PatientExplain } from "./PatientExplain";
@@ -760,6 +761,7 @@ export default function ChartRoute() {
           patientSex={patientQuery.data.sex}
           referenceEthnicity={referenceEthnicity}
         />}
+        <HospitalRxList regNo={patientQuery.data.registration_number} />
         <PrescriptionList />
         <TreatmentList edit={edit} />
         <PatientDataInput patientId={patientId!} edit={edit} />
