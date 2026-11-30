@@ -131,7 +131,7 @@ const AppCard = styled(GraphCard)`
 const RxSample = styled.img`
   display: block;
   width: 100%;
-  max-width: 460px;
+  max-width: 560px;
   margin: 0 auto;
   height: auto;
   border-radius: 12px;
