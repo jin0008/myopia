@@ -46,9 +46,21 @@ function rowBad(r: Row) {
 
 const C = { line: "#d5dce4", muted: "#5d6b7a", accent: "#1f5f8b", danger: "#b3261e", field: "#f7f9fb" };
 const inp = (bad = false): React.CSSProperties => ({
-  width: "100%", minWidth: 0, boxSizing: "border-box", padding: "6px 8px", fontSize: 14, fontFamily: "inherit",
+  width: "100%", minWidth: 0, boxSizing: "border-box", padding: "6px 8px", fontSize: 14, fontFamily: "inherit", height: 34,
   border: `1px solid ${bad ? C.danger : C.line}`, background: bad ? "#fff1f0" : C.field, borderRadius: 5,
 });
+/** 아래로 펼치는 칸. 브라우저 기본 모양 대신 입력칸과 같은 높이·테두리에 얇은 화살표. */
+const CHEVRON = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%235d6b7a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")`;
+const sel = (bad = false): React.CSSProperties => ({
+  ...inp(bad), appearance: "none", WebkitAppearance: "none", cursor: "pointer",
+  backgroundImage: CHEVRON, backgroundRepeat: "no-repeat", backgroundPosition: "right 8px center",
+  padding: "6px 22px 6px 8px", textAlign: "center", textAlignLast: "center",
+});
+/** 표 위의 작은 보조 버튼(직접 입력, ±Cyl 변환). */
+const miniBtn: React.CSSProperties = {
+  fontSize: 12, fontWeight: 600, padding: "4px 10px", borderRadius: 14, cursor: "pointer",
+  border: `1px solid ${C.line}`, background: "white", color: C.accent, fontFamily: "inherit",
+};
 const h2: React.CSSProperties = { fontSize: 12, fontWeight: 600, letterSpacing: ".12em", color: C.muted, margin: "0 0 10px" };
 const sec: React.CSSProperties = { paddingTop: 16, marginTop: 16, borderTop: `1px dashed ${C.line}` };
 const chip = (on: boolean): React.CSSProperties => ({
@@ -81,7 +93,7 @@ function PowSelect({ value, list, onChange, disabled, bad, label }: {
       value={value}
       disabled={disabled}
       onChange={(e) => onChange(e.target.value)}
-      style={{ ...inp(bad), padding: "6px 2px", textAlign: "center", color: value.startsWith("+") ? "#1f5fbf" : undefined, fontWeight: value ? 600 : undefined }}
+      style={{ ...sel(bad), color: value.startsWith("+") ? "#1f5fbf" : value ? undefined : "#9aa5b1", fontWeight: value ? 600 : undefined }}
     >
       {value && !list.includes(value) && <option value={value}>{value}</option>}
       {opts.map((v) => (
@@ -152,7 +164,7 @@ function RxTable({ rows, value, onChange, readOnly, disabled, pick }: {
                   value={value[k].base}
                   disabled={readOnly || disabled}
                   onChange={(e) => onChange(k, { ...value[k], base: e.target.value })}
-                  style={{ ...inp(bad.base), padding: "6px 2px" }}
+                  style={{ ...sel(bad.base), padding: "6px 18px 6px 4px", backgroundPosition: "right 5px center", ...(readOnly ? { background: "#eef1f4" } : {}) }}
                 >
                   <option value="" />
                   {["BI", "BO", "BU", "BD"].map((b) => <option key={b}>{b}</option>)}
@@ -389,8 +401,8 @@ export default function PrescriptionPage() {
             </label>
             <label style={{ fontSize: 12, color: C.muted }}>
               성별
-              <select style={inp()} value={sex} disabled={locked || !!found?.sex} onChange={(e) => setSex(e.target.value as "male" | "female")}>
-                <option value="">-</option>
+              <select style={{ ...sel(), textAlign: "left", textAlignLast: "left" }} value={sex} disabled={locked || !!found?.sex} onChange={(e) => setSex(e.target.value as "male" | "female")}>
+                <option value="">선택 안 함</option>
                 <option value="male">남</option>
                 <option value="female">여</option>
               </select>
@@ -436,14 +448,14 @@ export default function PrescriptionPage() {
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <h2 style={{ ...h2, margin: 0 }}>원용 (DISTANCE)</h2>
               <span style={{ flex: 1 }} />
-              <button type="button" disabled={locked} style={{ fontSize: 12, padding: "3px 8px", marginRight: 6 }} onClick={() => choosePick(!pick)}>
+              <button type="button" disabled={locked} style={{ ...miniBtn, marginRight: 6 }} onClick={() => choosePick(!pick)}>
                 {pick ? "직접 입력" : "목록에서 선택"}
               </button>
               <button
                 type="button"
                 disabled={locked}
                 title="SPH+CYL, -CYL, AXIS±90"
-                style={{ fontSize: 12, padding: "3px 8px" }}
+                style={miniBtn}
                 onClick={() => (["d_od", "d_os"] as const).forEach((k) => { const t = transpose(rows[k].sph, rows[k].cyl, rows[k].axis); if (t) setRow(k, { ...rows[k], ...t }); })}
               >
                 ±Cyl 변환
@@ -451,7 +463,7 @@ export default function PrescriptionPage() {
             </div>
             {!locked && (
               <details>
-                <summary style={{ fontSize: 12.5, color: C.muted, cursor: "pointer" }}>EMR 차트 붙여넣기</summary>
+                <summary style={{ fontSize: 12.5, color: C.accent, cursor: "pointer", margin: "8px 0 2px", fontWeight: 600 }}>EMR 차트 붙여넣기</summary>
                 <textarea
                   style={{ ...inp(), width: "100%", minHeight: 96, marginTop: 6, fontFamily: "ui-monospace, monospace", fontSize: 12.5 }}
                   placeholder={"MR pd=54 처방\nR: +1.25 -1.50 180 2Δ BI (x1.0)\nL: +3.00 -1.00 10"}
@@ -517,7 +529,7 @@ export default function PrescriptionPage() {
             <div style={sec}>
               <h2 style={h2}>하단 문구</h2>
               <select
-                style={inp()}
+                style={{ ...sel(), textAlign: "left", textAlignLast: "left" }}
                 // 지금 글이 상용구 그대로면 그 이름을 보인다. 고쳐 쓰면 다시 "상용구 선택…".
                 value={FOOT_PRESETS.find((x) => x.text === (valid ?? S.valid))?.name ?? ""}
                 onChange={(e) => { const p = FOOT_PRESETS.find((x) => x.name === e.target.value); if (p) setValid(p.text); }}
