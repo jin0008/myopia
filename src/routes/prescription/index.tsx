@@ -189,6 +189,8 @@ export default function PrescriptionPage() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   // 미리보기는 눌러야 펼친다. 입력이 주 화면이고, 미리보기는 확인할 때만 본다.
   const [preview, setPreview] = useState(false);
+  // 머리줄·입력·최근 발행이 같은 폭, 같은 왼쪽 끝에 서게 한 줄기로 묶는다. 미리보기를 열면 넓힌다.
+  const wrap: React.CSSProperties = { maxWidth: preview ? 1280 : 680, margin: "0 auto", boxSizing: "border-box", width: "100%" };
   const [size, setSize] = usePaperSize();
   // 도수 입력 방식. 기본은 목록 선택(교수님 요청), 직접 입력으로 바꾸면 그 PC 에 기억한다.
   const [pick, setPick] = useState(() => localStorage.getItem("rx_input") !== "type");
@@ -316,6 +318,14 @@ export default function PrescriptionPage() {
     setInfo(`${r.prescribed_on} 처방을 불러왔습니다. 이름을 넣고, 확인·수정한 뒤 발행하세요.`);
   };
 
+  /** 목록(검색·최근 발행)에서 불러오기 - 환자 정보도 그 차트번호로 맞춘다. */
+  const loadFromList = (r: PrescriptionListItem) => {
+    setRegNo(r.registration_number);
+    regNoRef.current = r.registration_number;
+    lookup(r.registration_number);
+    loadPast(r);
+  };
+
   const search = async () => {
     const no = searchNo.trim();
     if (!no) { setSearched(null); return; }
@@ -421,7 +431,8 @@ export default function PrescriptionPage() {
 
   return (
     <div style={{ background: "#eef1f4", minHeight: "100vh" }}>
-      <header style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 20px", borderBottom: `1px solid ${C.line}`, background: "white", flexWrap: "wrap", position: "sticky", top: 0, zIndex: 5 }}>
+      <header style={{ borderBottom: `1px solid ${C.line}`, background: "white", position: "sticky", top: 0, zIndex: 5 }}>
+       <div style={{ ...wrap, display: "flex", alignItems: "center", gap: 12, padding: "12px 20px", flexWrap: "wrap" }}>
         <h1 style={{ fontSize: 19, margin: 0 }}>안경처방전 <span style={{ color: "#c98a1a" }}>발행</span></h1>
         <div style={{ flex: 1 }} />
         <SizePicker size={size} onChange={setSize} />
@@ -438,14 +449,15 @@ export default function PrescriptionPage() {
         >
           {busy ? "발행 중…" : locked ? "다시 인쇄" : "발행하고 인쇄"}
         </button>
+       </div>
       </header>
 
       <div
         className="rx-app"
         style={{
+          ...wrap,
           display: "grid",
-          gridTemplateColumns: preview ? "minmax(340px, 460px) 1fr" : "minmax(0, 560px)",
-          justifyContent: preview ? undefined : "center",
+          gridTemplateColumns: preview ? "minmax(340px, 460px) 1fr" : "1fr",
           gap: 20,
           padding: 20,
           alignItems: "start",
@@ -453,6 +465,29 @@ export default function PrescriptionPage() {
       >
         <style>{"@media (max-width: 900px){.rx-app{grid-template-columns:1fr!important}}"}</style>
         <div style={{ background: "white", borderRadius: 12, padding: 18, border: `1px solid ${C.line}` }}>
+          {/* 과거 처방 찾기 - 맨 위에 둔다(아래 '최근 발행' 옆에 있을 땐 안 보였다, 교수님 11/30). */}
+          <div style={{ background: "#eef5fb", border: "1px solid #c9dcef", borderRadius: 10, padding: 12, marginBottom: 16 }}>
+            <div style={{ fontSize: 13.5, fontWeight: 700, color: C.accent, marginBottom: 8 }}>차트번호로 과거 처방 찾기</div>
+            <div style={{ display: "flex", gap: 6 }}>
+              <input
+                style={{ ...inp(), background: "white", flex: 1 }}
+                placeholder="차트번호 입력 후 Enter"
+                value={searchNo}
+                onChange={(e) => setSearchNo(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") search(); }}
+              />
+              <button type="button" onClick={search} style={{ padding: "0 16px", background: C.accent, color: "white", border: 0, borderRadius: 6, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>찾기</button>
+            </div>
+            {searched && (
+              <div style={{ marginTop: 10, background: "white", borderRadius: 8, overflow: "hidden", border: `1px solid ${C.line}` }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12.5, color: C.muted, padding: "6px 10px" }}>
+                  <span>{searched.rows.length ? `차트번호 ${searched.no} · ${searched.rows.length}건` : `차트번호 ${searched.no}로 발행한 처방전이 없습니다.`}</span>
+                  <button type="button" onClick={() => { setSearched(null); setSearchNo(""); }} style={{ background: "none", border: 0, color: C.muted, cursor: "pointer", fontFamily: "inherit" }}>닫기 ✕</button>
+                </div>
+                <RxRows rows={searched.rows} onLoad={locked ? undefined : loadFromList} onPrint={(id) => navigate(`/prescription/${id}/print`)} compact />
+              </div>
+            )}
+          </div>
           {msg && <p role="alert" style={{ color: C.danger, margin: "0 0 10px", fontSize: 13.5 }}>{msg}</p>}
           {info && !msg && !locked && <p role="status" style={{ color: "#00875a", margin: "0 0 10px", fontSize: 13.5 }}>{info}</p>}
           {locked && (
@@ -631,32 +666,11 @@ export default function PrescriptionPage() {
         )}
       </div>
 
-      <section style={{ padding: "0 20px 48px", maxWidth: 1100 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", margin: "18px 0 10px" }}>
-          <h2 style={{ fontSize: 17, margin: 0 }}>{searched ? `차트번호 ${searched.no} 처방 기록` : "최근 발행"}</h2>
-          <span style={{ flex: 1 }} />
-          <input
-            style={{ ...inp(), width: 200, background: "white" }}
-            placeholder="차트번호로 과거 기록 찾기"
-            value={searchNo}
-            onChange={(e) => setSearchNo(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") search(); }}
-          />
-          <button type="button" style={miniBtn} onClick={search}>찾기</button>
-          {searched && <button type="button" style={miniBtn} onClick={() => { setSearched(null); setSearchNo(""); }}>전체 보기</button>}
-        </div>
-        {(searched ? searched.rows : recent.data)?.length === 0 && (
-          <p style={{ color: "#888" }}>{searched ? "이 차트번호로 발행한 처방전이 없습니다." : "아직 발행한 처방전이 없습니다."}</p>
-        )}
-        <div style={{ background: "white", borderRadius: 12, overflow: "hidden" }}>
-          <RxRows rows={(searched ? searched.rows : recent.data) ?? []} onLoad={locked ? undefined : (r) => {
-            // 다른 환자의 지난 처방을 불러오면 환자 정보도 그 환자로 맞춘다.
-            setRegNo(r.registration_number);
-            regNoRef.current = r.registration_number;
-            lookup(r.registration_number);
-            loadPast(r);
-            window.scrollTo({ top: 0, behavior: "smooth" });
-          }} onPrint={(id) => navigate(`/prescription/${id}/print`)} />
+      <section style={{ ...wrap, padding: "0 20px 48px" }}>
+        <h2 style={{ ...h2, fontSize: 13, margin: "8px 0 10px" }}>최근 발행</h2>
+        {recent.data?.length === 0 && <p style={{ color: "#888" }}>아직 발행한 처방전이 없습니다.</p>}
+        <div style={{ background: "white", borderRadius: 12, overflow: "hidden", border: `1px solid ${C.line}` }}>
+          <RxRows rows={recent.data ?? []} onLoad={locked ? undefined : loadFromList} onPrint={(id) => navigate(`/prescription/${id}/print`)} />
         </div>
       </section>
 
