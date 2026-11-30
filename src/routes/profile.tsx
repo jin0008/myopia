@@ -856,8 +856,9 @@ function ChangeHospitalDialog({
 
   useEffect(() => {
     if (countryQuery.isSuccess) {
-      const first = countryQuery.data?.[0];
-      setHospitalCountryId(first?.id);
+      // 기본은 대한민국(의료인 등록 창과 같다).
+      const list = countryQuery.data ?? [];
+      setHospitalCountryId((list.find((c: any) => c.code === "KR") ?? list[0])?.id);
     }
   }, [countryQuery.isSuccess]);
 
@@ -956,6 +957,7 @@ function ChangeHospitalDialog({
               Hospital country:
               <TextInput
                 as="select"
+                value={hospitalCountryId}
                 onChange={(e) => setHospitalCountryId(e.target.value)}
               >
                 {countryQuery.data?.map((e: any) => (
