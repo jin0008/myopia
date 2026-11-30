@@ -67,6 +67,7 @@ import {
 import { MagnifyingGlass } from "../../components/magnifying_glass";
 import { AppDownloadQr } from "../../components/app_download_qr";
 import { PrimaryButton } from "../../components/button";
+import { TipBubble, useTip } from "../../components/feature_tips";
 import { Treatment } from "../../types/treatment";
 
 // Clinical "query" thresholds for axial length entries. Values outside the
@@ -209,6 +210,8 @@ export default function ChartRoute() {
   const [explainOpen, setExplainOpen] = useState(false);
   // 처방전과 같은 시범 계정(RX_PILOT_EMAILS)에만 먼저 연다.
   const { user } = useContext(UserContext);
+  // '환자 설명' 버튼 아래 말풍선 - 계정당 한 번.
+  const [explainTip, closeExplainTip] = useTip("chart_explain_button", !!user?.rx_pilot);
   const { language } = useLanguage();
   const ko = language === "ko";
 
@@ -477,13 +480,26 @@ export default function ChartRoute() {
             <span>{new Date().toLocaleDateString()}</span>
             <StudyButtons patientId={patientId!} />
             {user?.rx_pilot && !noProfile && (
-              <PrimaryButton
-                onClick={() => setExplainOpen(true)}
-                // 옆 '연구' 버튼과 같은 모양, 색만 주황 - 초록 버튼들 사이에서 눈에 띄게.
-                style={{ backgroundColor: "#F97316", fontWeight: 700 }}
+              <TipBubble
+                show={explainTip}
+                onClose={closeExplainTip}
+                target={
+                  <PrimaryButton
+                    onClick={() => {
+                      if (explainTip) closeExplainTip();
+                      setExplainOpen(true);
+                    }}
+                    // 옆 '연구' 버튼과 같은 모양, 색만 주황 - 초록 버튼들 사이에서 눈에 띄게.
+                    style={{ backgroundColor: "#F97316", fontWeight: 700 }}
+                  >
+                    환자 설명
+                  </PrimaryButton>
+                }
               >
-                환자 설명
-              </PrimaryButton>
+                <b>새 기능 · 환자 설명</b>
+                <br />
+                보호자에게 화면을 돌려 보여 주세요. 아이 눈 길이를 또래와 비교한 성장곡선과 치료 효과를 쉬운 말로 보여 줍니다.
+              </TipBubble>
             )}
           </ChartTitleMain>
           <div style={{ display: "flex", flexDirection: "row", gap: "16px" }}>

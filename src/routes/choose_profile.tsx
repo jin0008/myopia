@@ -1,4 +1,5 @@
 import styled from "styled-components";
+import { TipModal, useTip } from "../components/feature_tips";
 import theme from "../theme";
 import { useNavigate } from "react-router";
 import { useContext } from "react";
@@ -140,8 +141,10 @@ const ChooseButton = styled.button`
 export default function ProfileChoice() {
   const navigate = useNavigate();
   const { user, setRole } = useContext(UserContext);
-  // 안축장 없이 처방전만 쓰는 의료인이 많아 따로 들어가게 한다. 지금은 파일럿 대상만(RX_PILOT_EMAILS).
+  // 안축장 없이 처방전만 쓰는 의료인이 많아 따로 들어가게 한다. 공개 범위는 백엔드 RX_PILOT_EMAILS("*" 면 전체).
   const showRx = !!user?.rx_pilot;
+  // 새 기능 소개 - 처방전·환자 설명을 쓸 수 있는 의료인에게 계정당 한 번.
+  const [tipOpen, closeTip] = useTip("intro_rx_explain_2026_12", showRx && !!user?.healthcare_professional);
   const { language } = useLanguage();
   const isKorean = language === "ko";
   return (
@@ -220,6 +223,55 @@ export default function ProfileChoice() {
           </CardDiv>
         )}
       </Grid>
+      {tipOpen && (
+        <TipModal
+          title="새 기능을 소개합니다"
+          onClose={closeTip}
+          actions={
+            <>
+              <button type="button" onClick={closeTip} style={{ padding: "10px 18px", borderRadius: 24, border: "1px solid #d5dce4", background: "white", fontSize: 15, cursor: "pointer", fontFamily: "inherit" }}>
+                닫기
+              </button>
+              <ChooseButton
+                onClick={() => {
+                  closeTip();
+                  setRole("healthcare_professional");
+                  navigate("/prescription");
+                }}
+              >
+                처방전 발행해 보기 <ArrowForward style={{ fontSize: "18px" }} />
+              </ChooseButton>
+            </>
+          }
+        >
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 16 }}>
+            <TipFeature
+              img="/prescription_card.jpg"
+              title="안경처방전 발행"
+              text="안축장 기록 없이 바로 안경처방전을 발행합니다. 처방전의 마이오닥 QR로 보호자 앱에 처방이 바로 들어갑니다."
+            />
+            <TipFeature
+              img="/explain_sample.jpg"
+              title="환자 설명 화면"
+              text="환자 차트의 '환자 설명' 버튼을 누르면, 보호자에게 화면을 돌려 보여 주기 좋은 성장곡선이 열립니다."
+            />
+          </div>
+        </TipModal>
+      )}
     </PageWrapper>
+  );
+}
+
+function TipFeature({ img, title, text }: { img: string; title: string; text: string }) {
+  return (
+    <div style={{ border: "1px solid #e5e9ee", borderRadius: 14, overflow: "hidden" }}>
+      <div style={{ height: 190, background: "#eef1f4", display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <img src={img} alt={title} style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain", padding: 10, boxSizing: "border-box" }} />
+      </div>
+      <div style={{ padding: "12px 14px 14px" }}>
+        <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 4 }}>{title}</div>
+        <div style={{ fontSize: 13.5, color: "#5d6b7a", lineHeight: 1.55 }}>{text}</div>
+      </div>
+    </div>
   );
 }
