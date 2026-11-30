@@ -175,8 +175,8 @@ export default function PrescriptionPage() {
   // 미리보기는 눌러야 펼친다. 입력이 주 화면이고, 미리보기는 확인할 때만 본다.
   const [preview, setPreview] = useState(false);
   const [size, setSize] = usePaperSize();
-  // 도수 입력 방식. 그 PC 에 기억한다.
-  const [pick, setPick] = useState(() => localStorage.getItem("rx_input") === "pick");
+  // 도수 입력 방식. 기본은 목록 선택(교수님 요청), 직접 입력으로 바꾸면 그 PC 에 기억한다.
+  const [pick, setPick] = useState(() => localStorage.getItem("rx_input") !== "type");
   const choosePick = (v: boolean) => { setPick(v); localStorage.setItem("rx_input", v ? "pick" : "type"); };
 
   // 환자
@@ -434,10 +434,9 @@ export default function PrescriptionPage() {
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <h2 style={{ ...h2, margin: 0 }}>원용 (DISTANCE)</h2>
               <span style={{ flex: 1 }} />
-              <span role="group" aria-label="도수 입력 방식" style={{ display: "inline-flex", gap: 4, marginRight: 8 }}>
-                <button type="button" aria-pressed={!pick} style={chip(!pick)} onClick={() => choosePick(false)}>직접 입력</button>
-                <button type="button" aria-pressed={pick} style={chip(pick)} onClick={() => choosePick(true)}>목록에서 선택</button>
-              </span>
+              <button type="button" disabled={locked} style={{ fontSize: 12, padding: "3px 8px", marginRight: 6 }} onClick={() => choosePick(!pick)}>
+                {pick ? "직접 입력" : "목록에서 선택"}
+              </button>
               <button
                 type="button"
                 disabled={locked}
