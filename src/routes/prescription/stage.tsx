@@ -14,7 +14,7 @@ export function useRxSettings() {
   const q = useQuery({ queryKey: ["rx-settings"], queryFn: getRxSettings, enabled: !!hospital && !!user?.rx_pilot });
   const base = defaultSettings({ name: hospital ? hospitalDisplayName(hospital, "ko") : "", address: hospital?.address ?? null, phone: hospital?.phone ?? null });
   const saved = { ...((q.data?.settings ?? {}) as Partial<RxSettings>) };
-  for (const [k, v] of Object.entries(OLD_DEFAULTS)) if (saved[k as keyof RxSettings] === v) delete saved[k as keyof RxSettings];
+  for (const [k, olds] of Object.entries(OLD_DEFAULTS)) if (olds?.includes(saved[k as keyof RxSettings] as string)) delete saved[k as keyof RxSettings];
   return { settings: { ...base, ...saved } as RxSettings, loading: q.isLoading, refetch: q.refetch };
 }
 
