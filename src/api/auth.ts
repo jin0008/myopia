@@ -45,17 +45,20 @@ function signedInOrStep(res: LoginResult): LoginResult {
   return res;
 }
 
-export function passwordLogin(username: string, password: string) {
+/** keepSignedIn: 이 브라우저에서 14일 무활동까지 로그인 유지(사이트 관리자는 서버가 무시하고 30분). */
+export function passwordLogin(username: string, password: string, keepSignedIn = false) {
   return post<LoginResult>("/auth/passwordLogin", {
     username,
     password,
+    keepSignedIn,
     deviceTokens: deviceTokens(),
   }).then(signedInOrStep);
 }
 
-export function googleLogin(idToken: string) {
+export function googleLogin(idToken: string, keepSignedIn = false) {
   return post<LoginResult>("/auth/googleLogin", {
     token: idToken,
+    keepSignedIn,
     deviceTokens: deviceTokens(),
   }).then(signedInOrStep);
 }
