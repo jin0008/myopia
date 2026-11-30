@@ -183,6 +183,7 @@ export default function Login() {
   const username = useRef("");
   const password = useRef("");
   const [showPassword, setShowPassword] = useState(false);
+  const [keepSignedIn, setKeepSignedIn] = useState(false);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   // 첫 단계가 맞으면 서버가 다음 단계(비밀번호 변경·2단계 등록·코드 입력)를
@@ -200,7 +201,7 @@ export default function Login() {
   const onFirstStep = (r: LoginResult) => (r.next === "signed_in" ? finish() : setStep(r));
 
   function handleLogin() {
-    passwordLogin(username.current, password.current)
+    passwordLogin(username.current, password.current, keepSignedIn)
       .then(onFirstStep)
       .catch((e: HttpError) => {
         console.error(e);
@@ -209,7 +210,7 @@ export default function Login() {
   }
 
   function handleGoogleLogin(token: string) {
-    googleLogin(token)
+    googleLogin(token, keepSignedIn)
       .then(onFirstStep)
       .catch((e: HttpError) => {
         console.error(e);
@@ -276,12 +277,23 @@ export default function Login() {
 
         <OptionsRow>
           <CheckboxLabel>
-            <input type="checkbox" /> Stay Sign in
+            <input
+              type="checkbox"
+              checked={keepSignedIn}
+              onChange={(e) => setKeepSignedIn(e.target.checked)}
+            />{" "}
+            Stay signed in for 14 days
           </CheckboxLabel>
           <ForgotLink onClick={() => navigate("/forgot_password")}>
             Forgot your username or password?
           </ForgotLink>
         </OptionsRow>
+
+        {keepSignedIn && (
+          <small style={{ color: "#888", marginTop: -4 }}>
+            Don't use this on a shared computer. 공용 PC에서는 체크하지 마세요.
+          </small>
+        )}
 
         <SubmitButton onClick={() => handleLogin()}>Sign in</SubmitButton>
 
