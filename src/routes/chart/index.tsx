@@ -27,6 +27,7 @@ import { PrescriptionList } from "./PrescriptionList";
 import { TreatmentList } from "./TreatmentList";
 import { PatientMemo } from "./PatientMemo";
 import { PatientExplain } from "./PatientExplain";
+import { askDownloadReason, logDownload } from "../../api/audit_log";
 import { MYOPIA_STATUS_LABELS, PatientDataInput } from "./PatientDataInput";
 import {
   HeaderDiv,
@@ -614,10 +615,13 @@ export default function ChartRoute() {
             }}
             $active={true}
             onClick={() => {
+              const reason = askDownloadReason();
+              if (!reason) return;
               if (xlsxObjectURL.current) {
                 URL.revokeObjectURL(xlsxObjectURL.current!);
               }
-              generateXlsx(patientId!, queryClient)
+              logDownload({ reason, kind: "patient_chart", patient_id: patientId! })
+                .then(() => generateXlsx(patientId!, queryClient))
                 .then((xlsx) => xlsx.xlsx.writeBuffer())
                 .then((buffer) => {
                   const url = URL.createObjectURL(

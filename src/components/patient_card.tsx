@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import styled from "styled-components";
 import theme from "../theme";
 import Description from "@mui/icons-material/Description";
@@ -104,6 +105,32 @@ const DateBadge = styled.span`
   border-radius: 8px;
 `;
 
+/**
+ * 아동 생년월일은 연·월까지만 보인다(IDX 내부관리규정 - 화면 마스킹).
+ * 진료 중 확인이 필요하면 눌러서 보고, 5초 뒤 다시 가린다. 카드 클릭(차트 열기)으로
+ * 번지지 않게 막는다.
+ */
+function MaskedDob({ value }: { value: string }) {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (!shown) return;
+    const t = setTimeout(() => setShown(false), 5000);
+    return () => clearTimeout(t);
+  }, [shown]);
+  return (
+    <DateBadge
+      title="눌러서 생년월일 전체 보기"
+      style={{ cursor: "pointer" }}
+      onClick={(e) => {
+        e.stopPropagation();
+        setShown(true);
+      }}
+    >
+      {shown ? value : value.replace(/-\d{2}$/, "-**")}
+    </DateBadge>
+  );
+}
+
 const SexBadge = styled.span<{ $sex: string }>`
   font-size: 13px;
   font-weight: 500;
@@ -207,7 +234,7 @@ export function PatientCard({
         </IconGroup>
       </CardHeader>
       <BadgeRow>
-        <DateBadge>{dateOfBirth}</DateBadge>
+        <MaskedDob value={dateOfBirth} />
         <SexBadge $sex={sex}>
           {sex === "M" ? "♂" : "♀"} {sex === "M" ? "Male" : "Female"}
         </SexBadge>

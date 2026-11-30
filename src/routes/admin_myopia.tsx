@@ -1,4 +1,5 @@
 import { adminResetTwoFactor } from "../api/auth";
+import { askDownloadReason, logDownload } from "../api/audit_log";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   getHospitalList,
@@ -322,10 +323,15 @@ function HospitalCard({
 
   const handleDownload = useCallback(async () => {
     try {
-      if (!confirm("Download measurements for this hospital?")) {
-        return;
-      }
+      const reason = askDownloadReason();
+      if (!reason) return;
       const data = await getMeasurementsByHospital(hospital.id);
+      await logDownload({
+        reason,
+        kind: "hospital_measurements",
+        hospital_id: hospital.id,
+        count: data.length,
+      });
       const instrumentList = await queryClient.fetchQuery({
         queryKey: ["instrument"],
         queryFn: () => getInstrumentList(),

@@ -5,6 +5,7 @@ import styled from "styled-components";
 import {
   getAuditLogs,
   downloadAuditLogExport,
+  askDownloadReason,
   AuditLogFilters,
   AuditAction,
   AuditStatus,
@@ -181,9 +182,11 @@ export default function AdminAuditLog() {
   };
 
   const handleDownload = async (format: "csv" | "xlsx") => {
+    const reason = askDownloadReason();
+    if (!reason) return;
     try {
       setDownloading(true);
-      await downloadAuditLogExport(applied, format);
+      await downloadAuditLogExport(applied, format, reason);
     } catch (error) {
       alert("Failed to download audit log");
       console.error(error);
