@@ -28,7 +28,7 @@ import {
   updatePatient,
 } from "../../api/patient";
 import type { UpdatePatientInput } from "../../types/patient";
-import { useNavigate } from "react-router";
+import { useNavigate, useLocation } from "react-router";
 import { HttpError } from "../../lib/fetch";
 import ConfirmDialog from "../../components/dialog";
 import { PatientCard } from "../../components/patient_card";
@@ -47,7 +47,9 @@ const CenteredDivWithGap = styled(CenteredDiv)`
 
 export default function ProfessionalProfile() {
   const { user } = useContext(UserContext);
-  const [registerDialogOpen, setRegisterDialogOpen] = useState(false);
+  // 처방전 화면의 [의료인 등록하기] 로 오면 등록 창을 바로 연다.
+  const location = useLocation();
+  const [registerDialogOpen, setRegisterDialogOpen] = useState(() => !!(location.state as { register?: boolean } | null)?.register);
   if (user == null) return <NotLoggedIn />;
   else if (user.healthcare_professional == null) {
     return (
