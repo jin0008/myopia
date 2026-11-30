@@ -1,3 +1,4 @@
+import { useNavigate } from "react-router";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 // TopDiv removed - using custom PageWrapper
 import { PasswordInput } from "../components/PasswordInput";
@@ -108,13 +109,30 @@ const SettingsGrid = styled.div`
   }
 `;
 
+const ChangeTypeLink = styled.button`
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: -4px 0 16px;
+  color: #1f5f8b;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+  font-family: inherit;
+`;
+
 export default function Profile() {
   const { user } = useContext(UserContext);
+  const navigate = useNavigate();
   if (user == null) return <NotLoggedIn />;
 
   return (
     <PageWrapper>
       <PageTitle>User Profile</PageTitle>
+      {/* 사용자 유형(일반사용자·의료인·안경처방전) 바꾸기. 처방전을 쓰는 의료인은 위쪽 버튼 자리가 '안경처방전'이라 여기로 옮겼다. */}
+      <ChangeTypeLink type="button" onClick={() => navigate("/choose_profile")}>
+        사용자 유형 바꾸기 (User Type) ›
+      </ChangeTypeLink>
       <UserIdText>User ID  <span>{user.id}</span></UserIdText>
       <SettingsGrid>
         <UserProfile />

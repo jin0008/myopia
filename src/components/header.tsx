@@ -11,6 +11,7 @@ import Close from "@mui/icons-material/Close";
 import Login from "@mui/icons-material/Login";
 import Logout from "@mui/icons-material/Logout";
 import SwapHoriz from "@mui/icons-material/SwapHoriz";
+import ReceiptLong from "@mui/icons-material/ReceiptLong";
 import { DesktopOnly, MobileOnly } from "./reactive";
 import { COMPACT_MEDIA } from "../lib/constants";
 import theme from "../theme";
@@ -51,13 +52,19 @@ const DesktopNav = styled.nav`
   gap: 24px;
 `;
 
-const rxNavStyle: React.CSSProperties = {
-  color: "#c2410c",
+const rxBtnStyle: React.CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  gap: 6,
+  padding: "8px 18px",
+  fontSize: 13,
   fontWeight: 700,
-  background: "#fff1e6",
-  border: "1px solid #fdba74",
-  borderRadius: 16,
-  padding: "4px 12px",
+  borderRadius: 20,
+  border: 0,
+  background: "#F97316",
+  color: "white",
+  cursor: "pointer",
+  fontFamily: "inherit",
 };
 
 const NavLink = styled.span<{ $isActive?: boolean }>`
@@ -210,11 +217,10 @@ export default function Header() {
 
   // Bilingual nav labels. Only these top-level items are translated for now;
   // the rest of the app stays in English until further localization.
-  // 안경처방전은 쓸 수 있는 의료인에게만, 맨 앞에 강조해서 둔다 - 의료인 화면에서 처방전으로
-  // 가는 길이 User Type 버튼뿐이라 교수님이 로그아웃했다 들어오셨다(11/30).
+  // 처방전을 쓸 수 있는 의료인은 오른쪽 위 'User Type' 자리에 '안경처방전' 버튼을 둔다 - 처방전으로
+  // 가는 길이 User Type 뿐이라 교수님이 로그아웃했다 들어오셨다(11/30). 유형 바꾸기는 사용자설정에 남긴다.
   const canRx = !!user?.rx_pilot && !!user?.healthcare_professional?.approved;
   const navItems = [
-    { en: "Glasses Rx", ko: "안경처방전", path: "/prescription", show: canRx, highlight: true },
     { en: "Growth Chart", ko: "근시성장곡선", path: `/axial_length_growth/${role}`, show: true },
     { en: "News", ko: "최신논문", path: "/news", show: true },
     { en: "Who We Are", ko: "참여병원", path: "/who_we_are", show: true },
@@ -223,9 +229,9 @@ export default function Header() {
     { en: "Profile", ko: "사용자설정", path: "/profile", show: true },
   ];
   // 처방전은 의료인 화면이다 - 일반사용자 모드에서 눌러도 의료인으로 바꿔 연다.
-  const goNav = (path: string) => {
-    if (path === "/prescription" && role !== "healthcare_professional") setRole("healthcare_professional");
-    navigate(path);
+  const goRx = () => {
+    if (role !== "healthcare_professional") setRole("healthcare_professional");
+    navigate("/prescription");
   };
   const labelOf = (item: { en: string; ko: string }) =>
     language === "ko" ? item.ko : item.en;
@@ -261,8 +267,7 @@ export default function Header() {
                 <NavLink
                   key={item.en}
                   $isActive={location.pathname.includes(item.path)}
-                  onClick={() => goNav(item.path)}
-                  style={"highlight" in item ? rxNavStyle : undefined}
+                  onClick={() => navigate(item.path)}
                 >
                   {labelOf(item)}
                 </NavLink>
@@ -281,7 +286,13 @@ export default function Header() {
                   myodoc 관리
                 </OutlinedButton>
               )}
-              {user && (
+              {user && canRx && (
+                <button type="button" style={rxBtnStyle} onClick={goRx}>
+                  <ReceiptLong style={{ fontSize: "16px" }} />
+                  안경처방전
+                </button>
+              )}
+              {user && !canRx && (
                 <OutlinedButton
                   style={{ padding: "8px 18px", fontSize: "13px", borderRadius: "20px" }}
                   onClick={() => navigate("/choose_profile")}
@@ -334,8 +345,7 @@ export default function Header() {
           <MobileNavLink
             key={item.en}
             $isActive={location.pathname.includes(item.path)}
-            onClick={() => goNav(item.path)}
-            style={"highlight" in item ? { color: "#c2410c", fontWeight: 700 } : undefined}
+            onClick={() => navigate(item.path)}
           >
             {labelOf(item)}
           </MobileNavLink>
@@ -354,11 +364,11 @@ export default function Header() {
           )}
           {user && (
             <PrimaryButton
-              style={{ width: "100%", justifyContent: "center" }}
-              onClick={() => navigate("/choose_profile")}
+              style={{ width: "100%", justifyContent: "center", ...(canRx ? { background: "#F97316" } : {}) }}
+              onClick={canRx ? goRx : () => navigate("/choose_profile")}
             >
-              <SwapHoriz style={{ fontSize: "18px" }} />
-              User Type
+              {canRx ? <ReceiptLong style={{ fontSize: "18px" }} /> : <SwapHoriz style={{ fontSize: "18px" }} />}
+              {canRx ? "안경처방전" : "User Type"}
             </PrimaryButton>
           )}
           {user ? (
