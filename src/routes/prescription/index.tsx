@@ -279,7 +279,29 @@ export default function PrescriptionPage() {
   if (user == null) return <NotLoggedIn />;
   // 먼저 보여 줄 사람만(백엔드 RX_PILOT_EMAILS). 주소를 직접 쳐도 막는다 - API 도 404.
   if (!user.rx_pilot) return <p style={{ padding: 32 }}>준비 중인 기능입니다.</p>;
-  if (!user.healthcare_professional?.approved) return <p style={{ padding: 32 }}>승인된 의료인만 처방전을 발행할 수 있습니다.</p>;
+  // 일반 회원·승인 대기 의료인. 처방전은 승인된 의료인만(서버도 막는다) - 막다른 화면 대신 다음 할 일을 알려 준다.
+  if (!user.healthcare_professional?.approved) {
+    const pending = user.healthcare_professional != null;
+    return (
+      <div style={{ maxWidth: 520, margin: "64px auto", padding: "32px 28px", background: "white", borderRadius: 16, boxShadow: "0 2px 16px rgba(0,0,0,.06)", textAlign: "center", lineHeight: 1.7 }}>
+        <h2 style={{ fontSize: 20, margin: "0 0 12px" }}>{pending ? "의료인 승인을 기다리고 있습니다" : "의료인 인증이 필요합니다"}</h2>
+        <p style={{ color: C.muted, margin: "0 0 20px" }}>
+          {pending
+            ? "의료인 등록을 확인하고 있습니다. 관리자 승인이 끝나면 안경처방전을 발행할 수 있습니다."
+            : "안경처방전은 의료인 인증을 받은 계정만 발행할 수 있습니다. 의료인으로 등록하면 관리자 확인 후 사용할 수 있습니다."}
+        </p>
+        {!pending && (
+          <button
+            type="button"
+            onClick={() => navigate("/axial_length_growth/healthcare_professional", { state: { register: true } })}
+            style={{ padding: "10px 22px", background: C.accent, color: "white", border: 0, borderRadius: 24, fontWeight: 700, fontSize: 15, cursor: "pointer", fontFamily: "inherit" }}
+          >
+            의료인 등록하기
+          </button>
+        )}
+      </div>
+    );
+  }
 
   // PD·ADD 도 막는다. 숫자가 아니면 서버엔 null 로 가고 종이엔 친 글자가 찍혀 둘이 어긋난다.
   const pdBad = (v: string) => { const n = parseNum(v); return n != null && (Number.isNaN(n) || n < 40 || n > 80); };
