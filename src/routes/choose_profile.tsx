@@ -202,7 +202,7 @@ export default function ProfileChoice() {
             }}
           >
             <CardImage style={{ background: "#eef1f4" }}>
-              <img src="/prescription_card.jpg" alt="안경처방전 예시" style={{ objectPosition: "top left" }} />
+              <img src="/prescription_card.jpg" alt="안경처방전 예시" style={{ objectFit: "contain", padding: "16px 0", boxSizing: "border-box", filter: "drop-shadow(0 2px 6px rgba(0,0,0,.15))" }} />
             </CardImage>
             <CardContent>
               <CardTitle style={{ fontStyle: "italic" }}>

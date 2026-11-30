@@ -131,6 +131,8 @@ const AppCard = styled(GraphCard)`
 const RxSample = styled.img`
   display: block;
   width: 100%;
+  max-width: 460px;
+  margin: 0 auto;
   height: auto;
   border-radius: 12px;
   border: 1px solid #e5e9ee;
@@ -583,7 +585,7 @@ export default function Home() {
           처방전에 찍힌 마이오닥 QR을 보호자가 휴대폰으로 찍으면 처방 내용이 앱에
           자동으로 들어갑니다.
         </GraphDescription>
-        <RxSample src="/prescription_sample.jpg" alt="안경처방전 발행 화면 - 왼쪽 입력, 오른쪽 인쇄 미리보기" loading="lazy" />
+        <RxSample src="/prescription_card.jpg" alt="안경처방전 예시 - 아래에 마이오닥 연동 QR" loading="lazy" />
       </AppCard>
 
       <AppCard>
