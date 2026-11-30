@@ -189,6 +189,8 @@ export default function PrescriptionPage() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   // 미리보기는 눌러야 펼친다. 입력이 주 화면이고, 미리보기는 확인할 때만 본다.
   const [preview, setPreview] = useState(false);
+  // 머리줄·입력·최근 발행이 같은 폭, 같은 왼쪽 끝에 서게 한 줄기로 묶는다. 미리보기를 열면 넓힌다.
+  const wrap: React.CSSProperties = { maxWidth: preview ? 1280 : 680, margin: "0 auto", boxSizing: "border-box", width: "100%" };
   const [size, setSize] = usePaperSize();
   // 도수 입력 방식. 기본은 목록 선택(교수님 요청), 직접 입력으로 바꾸면 그 PC 에 기억한다.
   const [pick, setPick] = useState(() => localStorage.getItem("rx_input") !== "type");
@@ -429,7 +431,8 @@ export default function PrescriptionPage() {
 
   return (
     <div style={{ background: "#eef1f4", minHeight: "100vh" }}>
-      <header style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 20px", borderBottom: `1px solid ${C.line}`, background: "white", flexWrap: "wrap", position: "sticky", top: 0, zIndex: 5 }}>
+      <header style={{ borderBottom: `1px solid ${C.line}`, background: "white", position: "sticky", top: 0, zIndex: 5 }}>
+       <div style={{ ...wrap, display: "flex", alignItems: "center", gap: 12, padding: "12px 20px", flexWrap: "wrap" }}>
         <h1 style={{ fontSize: 19, margin: 0 }}>안경처방전 <span style={{ color: "#c98a1a" }}>발행</span></h1>
         <div style={{ flex: 1 }} />
         <SizePicker size={size} onChange={setSize} />
@@ -446,14 +449,15 @@ export default function PrescriptionPage() {
         >
           {busy ? "발행 중…" : locked ? "다시 인쇄" : "발행하고 인쇄"}
         </button>
+       </div>
       </header>
 
       <div
         className="rx-app"
         style={{
+          ...wrap,
           display: "grid",
-          gridTemplateColumns: preview ? "minmax(340px, 460px) 1fr" : "minmax(0, 560px)",
-          justifyContent: preview ? undefined : "center",
+          gridTemplateColumns: preview ? "minmax(340px, 460px) 1fr" : "1fr",
           gap: 20,
           padding: 20,
           alignItems: "start",
@@ -662,10 +666,10 @@ export default function PrescriptionPage() {
         )}
       </div>
 
-      <section style={{ padding: "0 20px 48px", maxWidth: 1100 }}>
-        <h2 style={{ fontSize: 17, margin: "18px 0 10px" }}>최근 발행</h2>
+      <section style={{ ...wrap, padding: "0 20px 48px" }}>
+        <h2 style={{ ...h2, fontSize: 13, margin: "8px 0 10px" }}>최근 발행</h2>
         {recent.data?.length === 0 && <p style={{ color: "#888" }}>아직 발행한 처방전이 없습니다.</p>}
-        <div style={{ background: "white", borderRadius: 12, overflow: "hidden" }}>
+        <div style={{ background: "white", borderRadius: 12, overflow: "hidden", border: `1px solid ${C.line}` }}>
           <RxRows rows={recent.data ?? []} onLoad={locked ? undefined : loadFromList} onPrint={(id) => navigate(`/prescription/${id}/print`)} />
         </div>
       </section>
