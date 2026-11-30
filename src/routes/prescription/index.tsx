@@ -56,12 +56,50 @@ const chip = (on: boolean): React.CSSProperties => ({
   border: `1px solid ${on ? C.accent : C.line}`, background: on ? C.accent : "white", color: on ? "white" : "#1b2430",
 });
 
-function RxTable({ rows, value, onChange, readOnly, disabled }: {
+/**
+ * 선택 입력(교수님 요청, 시험용): SPH·CYL 을 목록에서 고른다. 부호가 글자에 박혀 있어
+ * +/- 를 빠뜨리거나 잘못 치는 일이 준다. 빈 칸("—")을 0 바로 위에 둬서, 목록을 열면
+ * 0 근처부터 보인다(브라우저는 고른 항목 위치로 목록을 연다). + 쪽은 파랗게.
+ * 목록에 없는 값(예: EMR 붙여넣기로 들어온 -21.00)도 그대로 보이게 맨 위에 붙인다.
+ */
+const powList = (hi: number, lo: number) => {
+  const out: string[] = [];
+  for (let q = hi * 4; q >= lo * 4; q--) out.push(fmtD(q / 4));
+  return out;
+};
+const SPH_LIST = powList(10, -20);
+const CYL_LIST = powList(6, -8);
+
+function PowSelect({ value, list, onChange, disabled, bad, label }: {
+  value: string; list: string[]; onChange: (v: string) => void; disabled?: boolean; bad: boolean; label: string;
+}) {
+  const zero = list.indexOf("0.00");
+  const opts = [...list.slice(0, zero), "", ...list.slice(zero)];
+  return (
+    <select
+      aria-label={label}
+      value={value}
+      disabled={disabled}
+      onChange={(e) => onChange(e.target.value)}
+      style={{ ...inp(bad), padding: "6px 2px", textAlign: "center", color: value.startsWith("+") ? "#1f5fbf" : undefined, fontWeight: value ? 600 : undefined }}
+    >
+      {value && !list.includes(value) && <option value={value}>{value}</option>}
+      {opts.map((v) => (
+        <option key={v || "none"} value={v} style={v.startsWith("+") ? { color: "#1f5fbf" } : undefined}>
+          {v || "—"}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function RxTable({ rows, value, onChange, readOnly, disabled, pick }: {
   rows: [RowKey, RowKey];
   value: Record<RowKey, Row>;
   onChange: (k: RowKey, r: Row) => void;
   readOnly?: boolean;
   disabled?: boolean;
+  pick?: boolean;
 }) {
   const tidy = (k: RowKey, f: keyof Row) => {
     const r = value[k];
@@ -85,6 +123,16 @@ function RxTable({ rows, value, onChange, readOnly, disabled }: {
               <th style={{ fontSize: 13 }}>{k.endsWith("od") ? "OD" : "OS"}</th>
               {(["sph", "cyl", "axis", "prism"] as const).map((f) => (
                 <td key={f}>
+                  {pick && !readOnly && (f === "sph" || f === "cyl") ? (
+                    <PowSelect
+                      label={`${k} ${f}`}
+                      value={value[k][f]}
+                      list={f === "sph" ? SPH_LIST : CYL_LIST}
+                      disabled={disabled}
+                      bad={bad[f]}
+                      onChange={(v) => onChange(k, { ...value[k], [f]: v })}
+                    />
+                  ) : (
                   <input
                     inputMode="decimal"
                     aria-label={`${k} ${f}`}
@@ -95,6 +143,7 @@ function RxTable({ rows, value, onChange, readOnly, disabled }: {
                     onBlur={() => tidy(k, f)}
                     style={{ ...inp(bad[f]), textAlign: "center", padding: "6px 2px", ...(readOnly ? { background: "#eef1f4" } : {}) }}
                   />
+                  )}
                 </td>
               ))}
               <td>
@@ -126,6 +175,9 @@ export default function PrescriptionPage() {
   // 미리보기는 눌러야 펼친다. 입력이 주 화면이고, 미리보기는 확인할 때만 본다.
   const [preview, setPreview] = useState(false);
   const [size, setSize] = usePaperSize();
+  // 도수 입력 방식. 그 PC 에 기억한다.
+  const [pick, setPick] = useState(() => localStorage.getItem("rx_input") === "pick");
+  const choosePick = (v: boolean) => { setPick(v); localStorage.setItem("rx_input", v ? "pick" : "type"); };
 
   // 환자
   const [regNo, setRegNo] = useState("");
@@ -381,6 +433,11 @@ export default function PrescriptionPage() {
           <div style={sec}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <h2 style={{ ...h2, margin: 0 }}>원용 (DISTANCE)</h2>
+              <span style={{ flex: 1 }} />
+              <span role="group" aria-label="도수 입력 방식" style={{ display: "inline-flex", gap: 4, marginRight: 8 }}>
+                <button type="button" aria-pressed={!pick} style={chip(!pick)} onClick={() => choosePick(false)}>직접 입력</button>
+                <button type="button" aria-pressed={pick} style={chip(pick)} onClick={() => choosePick(true)}>목록에서 선택</button>
+              </span>
               <button
                 type="button"
                 disabled={locked}
@@ -406,7 +463,7 @@ export default function PrescriptionPage() {
                 </div>
               </details>
             )}
-            <RxTable rows={["d_od", "d_os"]} value={allRows} onChange={setRow} disabled={locked} />
+            <RxTable rows={["d_od", "d_os"]} value={allRows} onChange={setRow} disabled={locked} pick={pick} />
             <label style={{ fontSize: 12, color: C.muted, display: "inline-flex", alignItems: "center", gap: 6 }}>
               PD (mm) <input style={{ ...inp(pdBad(pd)), width: 80 }} inputMode="decimal" value={pd} disabled={locked} onChange={(e) => setPd(e.target.value)} />
             </label>
@@ -429,7 +486,7 @@ export default function PrescriptionPage() {
                     PD (mm) <input style={{ ...inp(pdBad(npd)), width: 80 }} inputMode="decimal" value={npd} disabled={locked} onChange={(e) => setNpd(e.target.value)} />
                   </label>
                 </div>
-                <RxTable rows={["n_od", "n_os"]} value={allRows} onChange={setRow} readOnly={nearAuto} disabled={locked} />
+                <RxTable rows={["n_od", "n_os"]} value={allRows} onChange={setRow} readOnly={nearAuto} disabled={locked} pick={pick} />
               </>
             )}
           </div>
