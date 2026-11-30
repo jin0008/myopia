@@ -579,7 +579,7 @@ export default function Home() {
       <AppCard>
         <GraphTitle>안경처방전 발행</GraphTitle>
         <GraphDescription>
-          진료 화면에서 바로 안경처방전을 발행하고 A4·엽서·명함 크기로 인쇄합니다.
+          진료 화면에서 바로 안경처방전을 발행합니다.
           처방전에 찍힌 마이오닥 QR을 보호자가 휴대폰으로 찍으면 처방 내용이 앱에
           자동으로 들어갑니다.
         </GraphDescription>
