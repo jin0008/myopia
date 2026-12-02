@@ -469,10 +469,11 @@ export function PatientExplain({
                     {p && (
                       <>
                         <div style={{ fontSize: 21, fontWeight: 700, marginTop: 6 }}>
+                          {/* 표 밖이면 정확한 순위는 모른다. 표 끝(label 의 ">95"·"<3")까지만 말한다. */}
                           {p.edge === "low"
-                            ? `또래 ${peer} 대부분보다 짧습니다`
+                            ? `또래 ${peer} 100명 중 ${100 - Number(p.label.slice(1))}명 이상보다 짧습니다`
                             : p.edge === "high"
-                              ? `또래 ${peer} 대부분보다 깁니다`
+                              ? `또래 ${peer} 100명 중 ${Number(p.label.slice(1))}명 이상보다 깁니다`
                               : `또래 ${peer} 100명 중 약 ${Math.round(p.value as number)}명보다 깁니다`}
                         </div>
                         <Track>
