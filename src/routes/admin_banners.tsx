@@ -102,7 +102,7 @@ export default function AdminBanners() {
     setForm((f) => ({ ...f, [k]: e.target.value }));
 
   const canSave =
-    !!form.title.trim() && !!form.image_url.trim() && !!form.link_url.trim();
+    !!form.image_url.trim() && !!form.link_url.trim();
 
   return (
     <div style={{ padding: 24, maxWidth: 900, margin: "0 auto" }}>
@@ -110,7 +110,7 @@ export default function AdminBanners() {
 
       <div style={card}>
         <h2>{editingId ? "배너 수정" : "새 배너"}</h2>
-        <Field label="제목">
+        <Field label="제목 (비워도 됨)">
           <input value={form.title} onChange={setText("title")} style={inp} />
         </Field>
         <Field label="서브타이틀">
@@ -242,7 +242,7 @@ export default function AdminBanners() {
           <tbody>
             {listQuery.data?.map((b) => (
               <tr key={b.id}>
-                <td style={td}>{b.title}</td>
+                <td style={td}>{b.title || "(제목 없음)"}</td>
                 <td style={td}>{PLACEMENT_LABEL[b.placement] ?? b.placement}</td>
                 <td style={td}>{(b.impressions30d ?? 0).toLocaleString("ko-KR")}</td>
                 <td style={td}>{(b.clicks30d ?? 0).toLocaleString("ko-KR")}</td>
