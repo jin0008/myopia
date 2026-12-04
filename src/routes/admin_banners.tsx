@@ -26,6 +26,8 @@ function toLocalInputValue(iso: string): string {
 }
 
 const EMPTY: BannerInput = {
+  admin_name: "",
+  is_ad: false,
   title: "",
   subtitle: "",
   badge_text: "",
@@ -87,6 +89,8 @@ export default function AdminBanners() {
   function startEdit(b: AdBanner) {
     setEditingId(b.id);
     setForm({
+      admin_name: b.admin_name || b.title,
+      is_ad: b.is_ad,
       title: b.title,
       subtitle: b.subtitle ?? "",
       badge_text: b.badge_text ?? "",
@@ -109,6 +113,7 @@ export default function AdminBanners() {
 
   // 빠진 칸이 있으면 버튼이 아무 반응 없이 무시됐다. 무엇이 빠졌는지 알려 준다.
   const missing = [
+    !form.admin_name.trim() && "관리용 이름",
     !form.image_url.trim() && "이미지",
     !form.link_url.trim() && "연결 링크 URL",
   ].filter(Boolean);
@@ -119,7 +124,10 @@ export default function AdminBanners() {
 
       <div style={card}>
         <h2>{editingId ? "배너 수정" : "새 배너"}</h2>
-        <Field label="제목 (비워도 됨)">
+        <Field label="관리용 이름 (이 목록에서만 보임)">
+          <input value={form.admin_name} onChange={setText("admin_name")} style={inp} />
+        </Field>
+        <Field label="배너 제목 (앱에 보임, 비워도 됨)">
           <input value={form.title} onChange={setText("title")} style={inp} />
         </Field>
         <Field label="서브타이틀">
@@ -223,6 +231,14 @@ export default function AdminBanners() {
           />
           활성 (체크 해제 시 앱에 노출되지 않음)
         </label>
+        <label style={{ display: "flex", alignItems: "center", gap: 8, margin: "8px 0" }}>
+          <input
+            type="checkbox"
+            checked={!!form.is_ad}
+            onChange={(e) => setForm((f) => ({ ...f, is_ad: e.target.checked }))}
+          />
+          광고 (앱 배너 우측 상단에 AD 표시)
+        </label>
         <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
           <PrimaryButton
             onClick={() =>
@@ -257,7 +273,7 @@ export default function AdminBanners() {
           <tbody>
             {listQuery.data?.map((b) => (
               <tr key={b.id}>
-                <td style={td}>{b.title || "(제목 없음)"}</td>
+                <td style={td}>{b.admin_name || b.title || "(이름 없음)"}{b.is_ad ? " · AD" : ""}</td>
                 <td style={td}>{PLACEMENT_LABEL[b.placement] ?? b.placement}</td>
                 <td style={td}>{(b.impressions30d ?? 0).toLocaleString("ko-KR")}</td>
                 <td style={td}>{(b.clicks30d ?? 0).toLocaleString("ko-KR")}</td>
