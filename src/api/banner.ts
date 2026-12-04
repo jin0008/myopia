@@ -3,6 +3,8 @@ import { API_ROOT } from "./root";
 
 export interface AdBanner {
   id: string;
+  admin_name: string;
+  is_ad: boolean;
   title: string;
   subtitle: string | null;
   badge_text: string | null;
@@ -21,6 +23,8 @@ export interface AdBanner {
 }
 
 export interface BannerInput {
+  admin_name: string;
+  is_ad?: boolean;
   title: string;
   subtitle?: string;
   badge_text?: string;
