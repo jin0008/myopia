@@ -1,9 +1,4 @@
-import {
-  useContext,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from "react";
+import { useContext, useState, type CSSProperties, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { UserContext } from "../App";
@@ -53,10 +48,7 @@ export default function AdminBanners() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<BannerInput>(EMPTY);
 
-  const listQuery = useQuery({
-    queryKey: ["admin", "banners"],
-    queryFn: listBanners,
-  });
+  const listQuery = useQuery({ queryKey: ["admin", "banners"], queryFn: listBanners });
 
   const saveMutation = useMutation({
     mutationFn: () =>
@@ -67,10 +59,7 @@ export default function AdminBanners() {
     },
     // 실패해도 아무 일이 없었다. 눌러도 폼이 그대로 있으니 저장된 줄 알고
     // 나가거나, 같은 버튼을 계속 누른다.
-    onError: (e: any) =>
-      alert(
-        e?.message || `저장하지 못했습니다. (${e?.code ?? "네트워크 오류"})`,
-      ),
+    onError: (e: any) => alert(e?.message || `저장하지 못했습니다. (${e?.code ?? "네트워크 오류"})`),
   });
 
   const delMutation = useMutation({
@@ -81,6 +70,7 @@ export default function AdminBanners() {
   const uploadMutation = useMutation({
     mutationFn: (file: File) => uploadBannerImage(file),
     onSuccess: ({ url }) => setForm((f) => ({ ...f, image_url: url })),
+    // nginx 413 처럼 문구 없이 실패하면 빈 팝업이 떴다 - ?? 는 "" 를 못 거른다.
     onError: (e: any) =>
       alert(
         e?.code === 413
@@ -133,18 +123,10 @@ export default function AdminBanners() {
           <input value={form.title} onChange={setText("title")} style={inp} />
         </Field>
         <Field label="서브타이틀">
-          <input
-            value={form.subtitle}
-            onChange={setText("subtitle")}
-            style={inp}
-          />
+          <input value={form.subtitle} onChange={setText("subtitle")} style={inp} />
         </Field>
         <Field label="배지 텍스트 (예: 기간 할인)">
-          <input
-            value={form.badge_text}
-            onChange={setText("badge_text")}
-            style={inp}
-          />
+          <input value={form.badge_text} onChange={setText("badge_text")} style={inp} />
         </Field>
         <Field label="이미지">
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -178,32 +160,18 @@ export default function AdminBanners() {
             <img
               src={form.image_url}
               alt=""
-              style={{
-                marginTop: 8,
-                maxWidth: 240,
-                maxHeight: 140,
-                borderRadius: 8,
-                display: "block",
-              }}
+              style={{ marginTop: 8, maxWidth: 240, maxHeight: 140, borderRadius: 8, display: "block" }}
             />
           ) : null}
         </Field>
         <Field label="연결 링크 URL">
-          <input
-            value={form.link_url}
-            onChange={setText("link_url")}
-            style={inp}
-          />
+          <input value={form.link_url} onChange={setText("link_url")} style={inp} />
         </Field>
         <div style={{ display: "flex", gap: 12 }}>
           {/* 자유 입력이었다. 오타 하나면("comunity") 아무 데도 안 뜨는
               배너가 되는데, 등록은 성공한 것처럼 보인다. */}
           <Field label="노출 위치">
-            <select
-              value={form.placement}
-              onChange={setText("placement")}
-              style={inp}
-            >
+            <select value={form.placement} onChange={setText("placement")} style={inp}>
               <option value="home">홈 — 배너 캐러셀</option>
               <option value="community">커뮤니티 — 글 사이에 끼움</option>
             </select>
@@ -213,10 +181,7 @@ export default function AdminBanners() {
               type="number"
               value={form.sort_order}
               onChange={(e) =>
-                setForm((f) => ({
-                  ...f,
-                  sort_order: Number(e.target.value) || 0,
-                }))
+                setForm((f) => ({ ...f, sort_order: Number(e.target.value) || 0 }))
               }
               style={inp}
             />
@@ -230,9 +195,7 @@ export default function AdminBanners() {
               onChange={(e) =>
                 setForm((f) => ({
                   ...f,
-                  start_at: e.target.value
-                    ? new Date(e.target.value).toISOString()
-                    : null,
+                  start_at: e.target.value ? new Date(e.target.value).toISOString() : null,
                 }))
               }
               style={inp}
@@ -245,29 +208,18 @@ export default function AdminBanners() {
               onChange={(e) =>
                 setForm((f) => ({
                   ...f,
-                  end_at: e.target.value
-                    ? new Date(e.target.value).toISOString()
-                    : null,
+                  end_at: e.target.value ? new Date(e.target.value).toISOString() : null,
                 }))
               }
               style={inp}
             />
           </Field>
         </div>
-        <label
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            margin: "8px 0",
-          }}
-        >
+        <label style={{ display: "flex", alignItems: "center", gap: 8, margin: "8px 0" }}>
           <input
             type="checkbox"
             checked={!!form.active}
-            onChange={(e) =>
-              setForm((f) => ({ ...f, active: e.target.checked }))
-            }
+            onChange={(e) => setForm((f) => ({ ...f, active: e.target.checked }))}
           />
           활성 (체크 해제 시 앱에 노출되지 않음)
         </label>
@@ -281,13 +233,9 @@ export default function AdminBanners() {
           >
             {editingId ? "수정 저장" : "생성"}
           </PrimaryButton>
-          {editingId && (
-            <PrimaryNagativeButton onClick={reset}>취소</PrimaryNagativeButton>
-          )}
+          {editingId && <PrimaryNagativeButton onClick={reset}>취소</PrimaryNagativeButton>}
         </div>
-        {saveMutation.isError && (
-          <p style={{ color: "red" }}>저장에 실패했습니다.</p>
-        )}
+        {saveMutation.isError && <p style={{ color: "red" }}>저장에 실패했습니다.</p>}
       </div>
 
       <h2 style={{ marginTop: 28 }}>배너 목록</h2>
@@ -310,23 +258,16 @@ export default function AdminBanners() {
             {listQuery.data?.map((b) => (
               <tr key={b.id}>
                 <td style={td}>{b.title || "(제목 없음)"}</td>
-                <td style={td}>
-                  {PLACEMENT_LABEL[b.placement] ?? b.placement}
-                </td>
-                <td style={td}>
-                  {(b.impressions30d ?? 0).toLocaleString("ko-KR")}
-                </td>
+                <td style={td}>{PLACEMENT_LABEL[b.placement] ?? b.placement}</td>
+                <td style={td}>{(b.impressions30d ?? 0).toLocaleString("ko-KR")}</td>
                 <td style={td}>{(b.clicks30d ?? 0).toLocaleString("ko-KR")}</td>
                 <td style={td}>{b.sort_order}</td>
                 <td style={td}>{b.active ? "O" : "-"}</td>
                 <td style={{ ...td, whiteSpace: "nowrap" }}>
-                  <PrimaryButton onClick={() => startEdit(b)}>
-                    수정
-                  </PrimaryButton>{" "}
+                  <PrimaryButton onClick={() => startEdit(b)}>수정</PrimaryButton>{" "}
                   <PrimaryNagativeButton
                     onClick={() => {
-                      if (confirm("이 배너를 삭제할까요?"))
-                        delMutation.mutate(b.id);
+                      if (confirm("이 배너를 삭제할까요?")) delMutation.mutate(b.id);
                     }}
                   >
                     삭제
@@ -344,14 +285,7 @@ export default function AdminBanners() {
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div style={{ marginBottom: 10, flex: 1 }}>
-      <label
-        style={{
-          display: "block",
-          fontSize: 13,
-          color: "#555",
-          marginBottom: 4,
-        }}
-      >
+      <label style={{ display: "block", fontSize: 13, color: "#555", marginBottom: 4 }}>
         {label}
       </label>
       {children}
@@ -382,9 +316,5 @@ const uploadBtn: CSSProperties = {
   fontSize: 13,
   whiteSpace: "nowrap",
 };
-const th: CSSProperties = {
-  textAlign: "left",
-  borderBottom: "2px solid #eee",
-  padding: 8,
-};
+const th: CSSProperties = { textAlign: "left", borderBottom: "2px solid #eee", padding: 8 };
 const td: CSSProperties = { borderBottom: "1px solid #eee", padding: 8 };
