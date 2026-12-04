@@ -59,7 +59,7 @@ export default function AdminBanners() {
     },
     // 실패해도 아무 일이 없었다. 눌러도 폼이 그대로 있으니 저장된 줄 알고
     // 나가거나, 같은 버튼을 계속 누른다.
-    onError: (e: any) => alert(e?.message ?? "저장하지 못했습니다."),
+    onError: (e: any) => alert(e?.message || `저장하지 못했습니다. (${e?.code ?? "네트워크 오류"})`),
   });
 
   const delMutation = useMutation({
@@ -70,7 +70,13 @@ export default function AdminBanners() {
   const uploadMutation = useMutation({
     mutationFn: (file: File) => uploadBannerImage(file),
     onSuccess: ({ url }) => setForm((f) => ({ ...f, image_url: url })),
-    onError: (e: any) => alert(e?.message ?? "이미지 업로드 실패"),
+    // nginx 413 처럼 문구 없이 실패하면 빈 팝업이 떴다 - ?? 는 "" 를 못 거른다.
+    onError: (e: any) =>
+      alert(
+        e?.code === 413
+          ? "파일이 너무 큽니다. 5MB 이하로 올려 주세요."
+          : e?.message || `이미지 업로드 실패 (${e?.code ?? "네트워크 오류"})`,
+      ),
   });
 
   function reset() {
@@ -101,8 +107,11 @@ export default function AdminBanners() {
   const setText = (k: keyof BannerInput) => (e: any) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
 
-  const canSave =
-    !!form.title.trim() && !!form.image_url.trim() && !!form.link_url.trim();
+  // 빠진 칸이 있으면 버튼이 아무 반응 없이 무시됐다. 무엇이 빠졌는지 알려 준다.
+  const missing = [
+    !form.image_url.trim() && "이미지",
+    !form.link_url.trim() && "연결 링크 URL",
+  ].filter(Boolean);
 
   return (
     <div style={{ padding: 24, maxWidth: 900, margin: "0 auto" }}>
@@ -110,7 +119,7 @@ export default function AdminBanners() {
 
       <div style={card}>
         <h2>{editingId ? "배너 수정" : "새 배너"}</h2>
-        <Field label="제목">
+        <Field label="제목 (비워도 됨)">
           <input value={form.title} onChange={setText("title")} style={inp} />
         </Field>
         <Field label="서브타이틀">
@@ -215,7 +224,13 @@ export default function AdminBanners() {
           활성 (체크 해제 시 앱에 노출되지 않음)
         </label>
         <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-          <PrimaryButton onClick={() => canSave && saveMutation.mutate()}>
+          <PrimaryButton
+            onClick={() =>
+              missing.length
+                ? alert(`${missing.join(", ")}을(를) 입력해 주세요.`)
+                : saveMutation.mutate()
+            }
+          >
             {editingId ? "수정 저장" : "생성"}
           </PrimaryButton>
           {editingId && <PrimaryNagativeButton onClick={reset}>취소</PrimaryNagativeButton>}
@@ -242,7 +257,7 @@ export default function AdminBanners() {
           <tbody>
             {listQuery.data?.map((b) => (
               <tr key={b.id}>
-                <td style={td}>{b.title}</td>
+                <td style={td}>{b.title || "(제목 없음)"}</td>
                 <td style={td}>{PLACEMENT_LABEL[b.placement] ?? b.placement}</td>
                 <td style={td}>{(b.impressions30d ?? 0).toLocaleString("ko-KR")}</td>
                 <td style={td}>{(b.clicks30d ?? 0).toLocaleString("ko-KR")}</td>
