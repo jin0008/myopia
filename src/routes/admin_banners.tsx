@@ -28,6 +28,7 @@ function toLocalInputValue(iso: string): string {
 const EMPTY: BannerInput = {
   admin_name: "",
   is_ad: false,
+  layout: "",
   title: "",
   subtitle: "",
   badge_text: "",
@@ -39,6 +40,13 @@ const EMPTY: BannerInput = {
 };
 
 /** 모르는 값이 오면 그대로 쓴다 - 예전에 자유 입력으로 넣은 것이 있을 수 있다. */
+/** 앱이 그리는 모양별 권장 이미지. 앱(myodoc InlineAd)의 기준과 맞춘다:
+ *  자동이면 가로/세로 1.6 이상을 전체 배너로 본다. */
+const SIZE_HINT = {
+  wide: "전체 배너: 1934×813px (가로:세로 약 2.4:1), 오른쪽 위는 AD 표시 자리",
+  compact: "작은 카드: 정사각형 300×300px 이상, 제목·서브타이틀은 그림 옆 한 줄씩",
+};
+
 const PLACEMENT_LABEL: Record<string, string> = {
   home: "홈",
   community: "커뮤니티",
@@ -91,6 +99,7 @@ export default function AdminBanners() {
     setForm({
       admin_name: b.admin_name || b.title,
       is_ad: b.is_ad,
+      layout: b.layout ?? "",
       title: b.title,
       subtitle: b.subtitle ?? "",
       badge_text: b.badge_text ?? "",
@@ -164,6 +173,13 @@ export default function AdminBanners() {
               />
             </label>
           </div>
+          <div style={{ marginTop: 6, fontSize: 13, color: "#666" }}>
+            {form.placement !== "community"
+              ? SIZE_HINT.wide
+              : form.layout
+                ? SIZE_HINT[form.layout]
+                : `${SIZE_HINT.wide} / ${SIZE_HINT.compact} — 자동이면 그림 비율로 정해짐`}
+          </div>
           {form.image_url ? (
             <img
               src={form.image_url}
@@ -184,6 +200,16 @@ export default function AdminBanners() {
               <option value="community">커뮤니티 — 글 사이에 끼움</option>
             </select>
           </Field>
+          {/* 홈은 늘 전체 배너 캐러셀이라 고를 것이 없다. */}
+          {form.placement === "community" ? (
+            <Field label="모양">
+              <select value={form.layout ?? ""} onChange={setText("layout")} style={inp}>
+                <option value="">자동 — 가로로 긴 그림이면 전체 배너</option>
+                <option value="wide">전체 배너</option>
+                <option value="compact">작은 카드 (정사각형 썸네일)</option>
+              </select>
+            </Field>
+          ) : null}
           <Field label="정렬 순서 (낮을수록 먼저)">
             <input
               type="number"

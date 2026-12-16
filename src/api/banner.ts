@@ -5,6 +5,8 @@ export interface AdBanner {
   id: string;
   admin_name: string;
   is_ad: boolean;
+  /** 커뮤니티 배너 모양. null 이면 앱이 그림 비율로 고른다. */
+  layout: "wide" | "compact" | null;
   title: string;
   subtitle: string | null;
   badge_text: string | null;
@@ -25,6 +27,8 @@ export interface AdBanner {
 export interface BannerInput {
   admin_name: string;
   is_ad?: boolean;
+  /** "" = 자동. */
+  layout?: "" | "wide" | "compact";
   title: string;
   subtitle?: string;
   badge_text?: string;
