@@ -1,7 +1,8 @@
-import { useState, type CSSProperties } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { useEffect, useState, type CSSProperties } from "react";
+import { useNavigate } from "react-router";
 
 import { partnerSignup } from "../../api/partner";
+import { PREFILL_KEY } from "../../components/partner_invite";
 
 export default function PartnerSignup() {
   const nav = useNavigate();
@@ -9,15 +10,18 @@ export default function PartnerSignup() {
   // 안경점 사장에게 "병원명"을 묻거나 병원 프로필 이야기를 하면, 잘못
   // 들어온 줄 알고 나간다.
   const [kind, setKind] = useState<"hospital" | "optical">("hospital");
-  // myopia 의사 계정의 '파트너 가입' 버튼이 병원명·이름·이메일을 채워 보낸다
-  // (components/partner_invite). 고칠 수 있는 초깃값일 뿐이다.
-  const [params] = useSearchParams();
-  const [form, setForm] = useState(() => ({
-    hospital_name: params.get("hospital_name") ?? "",
-    contact_name: params.get("contact_name") ?? "",
-    email: params.get("email") ?? "",
-    password: "",
-  }));
+  // myopia 의사 계정의 '파트너 가입' 버튼이 병원명·이름·이메일을 남겨 둔다
+  // (components/partner_invite). 고칠 수 있는 초깃값일 뿐이고, 읽으면 지운다.
+  // 지우는 것은 effect 에서 - 개발 모드(StrictMode)는 초깃값 함수를 두 번 불러,
+  // 읽으면서 지우면 두 번째가 빈 값을 받는다.
+  const [form, setForm] = useState(() => ({ ...readPrefill(), password: "" }));
+  useEffect(() => {
+    try {
+      localStorage.removeItem(PREFILL_KEY);
+    } catch {
+      // 저장소가 막혀 있으면 애초에 남은 것도 없다.
+    }
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
@@ -181,3 +185,16 @@ const btn: CSSProperties = {
   cursor: "pointer",
   marginTop: 4,
 };
+
+function readPrefill(): { hospital_name: string; contact_name: string; email: string } {
+  const empty = { hospital_name: "", contact_name: "", email: "" };
+  try {
+    const raw = localStorage.getItem(PREFILL_KEY);
+    if (!raw) return empty;
+    const v = JSON.parse(raw);
+    const str = (x: unknown) => (typeof x === "string" ? x : "");
+    return { hospital_name: str(v?.hospital_name), contact_name: str(v?.contact_name), email: str(v?.email) };
+  } catch {
+    return empty;
+  }
+}

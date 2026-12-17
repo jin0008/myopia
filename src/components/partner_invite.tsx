@@ -13,8 +13,9 @@ import { PrimaryButton, GrayButton } from "./button";
  * 운영자가 확인 후 찾기탭 병원에 연결)을 잇는 값이 없다. 그래서 이미 파트너인
  * 의사에게도 한 번은 뜬다. 한 번뿐이라 두었다.
  *
- * 가입 페이지에는 이 계정에서 아는 병원명·이름·이메일을 채워 보낸다. 새 탭으로
- * 연다 - 진료 중 보던 화면을 잃지 않게.
+ * 가입 페이지에는 이 계정에서 아는 병원명·이름·이메일을 채워 보낸다. 주소(쿼리)에
+ * 싣지 않고 localStorage 로 넘긴다 - 주소에 이메일·실명이 있으면 공용 PC 방문
+ * 기록과 서버 접속 로그에 남는다. 새 탭으로 연다 - 진료 중 보던 화면을 잃지 않게.
  */
 
 const TIP_KEY = "partner_invite_2026_12";
@@ -24,28 +25,36 @@ type User = {
   healthcare_professional?: {
     name?: string;
     approved?: boolean;
+    country?: { code?: string } | null;
     hospital?: { name?: string; name_ko?: string | null };
   } | null;
 } | null | undefined;
 
-/** 승인된 의료인만. 승인 전 계정은 아직 그 병원 사람인지 확인되지 않았다. */
+/** 승인된 한국 의료인만. 승인 전 계정은 아직 그 병원 사람인지 확인되지 않았고,
+ *  마이오닥은 국내 보호자 앱이라 해외 병원은 올라갈 자리가 없다. */
 export function canInvitePartner(user: User): boolean {
-  return !!user?.healthcare_professional?.approved;
+  const hp = user?.healthcare_professional;
+  return !!hp?.approved && hp.country?.code === "KR";
 }
 
-export function partnerSignupUrl(user: User): string {
-  const hp = user?.healthcare_professional;
-  const q = new URLSearchParams();
-  const hospital = hp?.hospital?.name_ko || hp?.hospital?.name;
-  if (hospital) q.set("hospital_name", hospital);
-  if (hp?.name) q.set("contact_name", hp.name);
-  if (user?.email) q.set("email", user.email);
-  const s = q.toString();
-  return "/partner/signup" + (s ? `?${s}` : "");
-}
+/** PartnerSignup 이 읽고 바로 지운다. */
+export const PREFILL_KEY = "partner_signup_prefill";
 
 export function openPartnerSignup(user: User) {
-  window.open(partnerSignupUrl(user), "_blank", "noopener");
+  const hp = user?.healthcare_professional;
+  try {
+    localStorage.setItem(
+      PREFILL_KEY,
+      JSON.stringify({
+        hospital_name: hp?.hospital?.name_ko || hp?.hospital?.name || "",
+        contact_name: hp?.name ?? "",
+        email: user?.email ?? "",
+      }),
+    );
+  } catch {
+    // 저장소가 막힌 브라우저면 빈 폼으로 연다.
+  }
+  window.open("/partner/signup", "_blank", "noopener");
 }
 
 /** 로그인 후 아무 화면에서나 계정당 한 번. 헤더에 붙어 있다. */
@@ -54,10 +63,13 @@ export function PartnerInviteTip() {
   const { pathname } = useLocation();
   const { language } = useLanguage();
   const ko = language === "ko";
-  // 사용자 유형 화면에는 처방전 소개 팝업이 따로 뜬다 - 두 창이 겹치지 않게.
-  // 파트너 화면에서는 이미 그쪽에 와 있다.
+  // 사용자 유형 화면(처방전 소개 팝업)·차트(설명 버튼 말풍선)에는 다른 안내가
+  // 따로 뜬다 - 겹치지 않게. 파트너 화면에서는 이미 그쪽에 와 있다.
   const enabled =
-    canInvitePartner(user) && pathname !== "/choose_profile" && !pathname.startsWith("/partner");
+    canInvitePartner(user) &&
+    pathname !== "/choose_profile" &&
+    !pathname.startsWith("/chart") &&
+    !pathname.startsWith("/partner");
   const [show, dismiss] = useTip(TIP_KEY, enabled);
   if (!show) return null;
   return (

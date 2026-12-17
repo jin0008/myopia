@@ -374,7 +374,10 @@ export default function Header() {
           {canInvitePartner(user) && (
             <OutlinedButton
               style={{ width: "100%", justifyContent: "center" }}
-              onClick={() => openPartnerSignup(user)}
+              onClick={() => {
+                setIsMobileMenuOpen(false);
+                openPartnerSignup(user);
+              }}
             >
               {language === "ko" ? "마이오닥 파트너 가입" : "myodoc Partner"}
             </OutlinedButton>
