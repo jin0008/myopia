@@ -17,6 +17,7 @@ import { COMPACT_MEDIA } from "../lib/constants";
 import theme from "../theme";
 import Logo from "./logo";
 import { useLanguage } from "../lib/language_context";
+import { PartnerInviteTip, canInvitePartner, openPartnerSignup } from "./partner_invite";
 
 const HeaderContainer = styled.header`
   position: sticky;
@@ -286,6 +287,14 @@ export default function Header() {
                   myodoc 관리
                 </OutlinedButton>
               )}
+              {canInvitePartner(user) && (
+                <OutlinedButton
+                  style={{ padding: "8px 18px", fontSize: "13px", borderRadius: "20px" }}
+                  onClick={() => openPartnerSignup(user)}
+                >
+                  {language === "ko" ? "마이오닥 파트너 가입" : "myodoc Partner"}
+                </OutlinedButton>
+              )}
               {user && canRx && (
                 <button type="button" style={rxBtnStyle} onClick={goRx}>
                   <ReceiptLong style={{ fontSize: "16px" }} />
@@ -362,6 +371,17 @@ export default function Header() {
               myodoc 관리
             </PrimaryButton>
           )}
+          {canInvitePartner(user) && (
+            <OutlinedButton
+              style={{ width: "100%", justifyContent: "center" }}
+              onClick={() => {
+                setIsMobileMenuOpen(false);
+                openPartnerSignup(user);
+              }}
+            >
+              {language === "ko" ? "마이오닥 파트너 가입" : "myodoc Partner"}
+            </OutlinedButton>
+          )}
           {user && (
             <PrimaryButton
               style={{ width: "100%", justifyContent: "center", ...(canRx ? { background: "#F97316" } : {}) }}
@@ -391,6 +411,7 @@ export default function Header() {
         </MobileButtonsSection>
         </MobileOverlay>
       </MobileMenuPortal>
+      <PartnerInviteTip />
     </>
   );
 }

@@ -1,7 +1,8 @@
-import { useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router";
 
 import { partnerSignup } from "../../api/partner";
+import { PREFILL_KEY } from "../../components/partner_invite";
 
 export default function PartnerSignup() {
   const nav = useNavigate();
@@ -9,12 +10,18 @@ export default function PartnerSignup() {
   // 안경점 사장에게 "병원명"을 묻거나 병원 프로필 이야기를 하면, 잘못
   // 들어온 줄 알고 나간다.
   const [kind, setKind] = useState<"hospital" | "optical">("hospital");
-  const [form, setForm] = useState({
-    hospital_name: "",
-    contact_name: "",
-    email: "",
-    password: "",
-  });
+  // myopia 의사 계정의 '파트너 가입' 버튼이 병원명·이름·이메일을 남겨 둔다
+  // (components/partner_invite). 고칠 수 있는 초깃값일 뿐이고, 읽으면 지운다.
+  // 지우는 것은 effect 에서 - 개발 모드(StrictMode)는 초깃값 함수를 두 번 불러,
+  // 읽으면서 지우면 두 번째가 빈 값을 받는다.
+  const [form, setForm] = useState(() => ({ ...readPrefill(), password: "" }));
+  useEffect(() => {
+    try {
+      localStorage.removeItem(PREFILL_KEY);
+    } catch {
+      // 저장소가 막혀 있으면 애초에 남은 것도 없다.
+    }
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
@@ -81,21 +88,35 @@ export default function PartnerSignup() {
             </button>
           ))}
         </div>
-        <input
-          style={inp}
-          placeholder={kind === "hospital" ? "병원명" : "안경원 이름"}
-          value={form.hospital_name}
-          onChange={set("hospital_name")}
-        />
-        <input style={inp} placeholder="담당자 이름" value={form.contact_name} onChange={set("contact_name")} />
-        <input style={inp} placeholder="이메일" value={form.email} onChange={set("email")} />
-        <input
-          style={inp}
-          type="password"
-          placeholder="비밀번호 (8자 이상)"
-          value={form.password}
-          onChange={set("password")}
-        />
+        {/* 이름표를 단다. 안내 문구만 있으면 값이 미리 채워졌을 때(의사 계정의
+            '파트너 가입' 버튼) 칸마다 무엇인지 보이지 않는다. */}
+        <label style={field}>
+          <span style={lbl}>{kind === "hospital" ? "병원명" : "안경원 이름"}</span>
+          <input
+            style={inp}
+            placeholder={kind === "hospital" ? "예: 밝은눈안과" : "예: 밝은눈안경"}
+            value={form.hospital_name}
+            onChange={set("hospital_name")}
+          />
+        </label>
+        <label style={field}>
+          <span style={lbl}>담당자 이름</span>
+          <input style={inp} placeholder="담당자 이름" value={form.contact_name} onChange={set("contact_name")} />
+        </label>
+        <label style={field}>
+          <span style={lbl}>이메일 (로그인 아이디)</span>
+          <input style={inp} type="email" placeholder="이메일" value={form.email} onChange={set("email")} />
+        </label>
+        <label style={field}>
+          <span style={lbl}>비밀번호</span>
+          <input
+            style={inp}
+            type="password"
+            placeholder="8자 이상"
+            value={form.password}
+            onChange={set("password")}
+          />
+        </label>
         {error && <p style={{ color: "#b3261e", fontSize: 13 }}>{error}</p>}
         <button style={{ ...btn, opacity: canSubmit && !busy ? 1 : 0.5 }} disabled={!canSubmit || busy} onClick={submit}>
           {busy ? "가입 중…" : "가입 신청"}
@@ -144,6 +165,8 @@ const card: CSSProperties = {
   flexDirection: "column",
   gap: 10,
 };
+const field: CSSProperties = { display: "flex", flexDirection: "column", gap: 4 };
+const lbl: CSSProperties = { fontSize: 13, fontWeight: 600, color: "#374151" };
 const inp: CSSProperties = {
   padding: 11,
   border: "1px solid #ccc",
@@ -162,3 +185,16 @@ const btn: CSSProperties = {
   cursor: "pointer",
   marginTop: 4,
 };
+
+function readPrefill(): { hospital_name: string; contact_name: string; email: string } {
+  const empty = { hospital_name: "", contact_name: "", email: "" };
+  try {
+    const raw = localStorage.getItem(PREFILL_KEY);
+    if (!raw) return empty;
+    const v = JSON.parse(raw);
+    const str = (x: unknown) => (typeof x === "string" ? x : "");
+    return { hospital_name: str(v?.hospital_name), contact_name: str(v?.contact_name), email: str(v?.email) };
+  } catch {
+    return empty;
+  }
+}
