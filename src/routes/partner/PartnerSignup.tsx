@@ -84,21 +84,35 @@ export default function PartnerSignup() {
             </button>
           ))}
         </div>
-        <input
-          style={inp}
-          placeholder={kind === "hospital" ? "병원명" : "안경원 이름"}
-          value={form.hospital_name}
-          onChange={set("hospital_name")}
-        />
-        <input style={inp} placeholder="담당자 이름" value={form.contact_name} onChange={set("contact_name")} />
-        <input style={inp} placeholder="이메일" value={form.email} onChange={set("email")} />
-        <input
-          style={inp}
-          type="password"
-          placeholder="비밀번호 (8자 이상)"
-          value={form.password}
-          onChange={set("password")}
-        />
+        {/* 이름표를 단다. 안내 문구만 있으면 값이 미리 채워졌을 때(의사 계정의
+            '파트너 가입' 버튼) 칸마다 무엇인지 보이지 않는다. */}
+        <label style={field}>
+          <span style={lbl}>{kind === "hospital" ? "병원명" : "안경원 이름"}</span>
+          <input
+            style={inp}
+            placeholder={kind === "hospital" ? "예: 밝은눈안과" : "예: 밝은눈안경"}
+            value={form.hospital_name}
+            onChange={set("hospital_name")}
+          />
+        </label>
+        <label style={field}>
+          <span style={lbl}>담당자 이름</span>
+          <input style={inp} placeholder="담당자 이름" value={form.contact_name} onChange={set("contact_name")} />
+        </label>
+        <label style={field}>
+          <span style={lbl}>이메일 (로그인 아이디)</span>
+          <input style={inp} type="email" placeholder="이메일" value={form.email} onChange={set("email")} />
+        </label>
+        <label style={field}>
+          <span style={lbl}>비밀번호</span>
+          <input
+            style={inp}
+            type="password"
+            placeholder="8자 이상"
+            value={form.password}
+            onChange={set("password")}
+          />
+        </label>
         {error && <p style={{ color: "#b3261e", fontSize: 13 }}>{error}</p>}
         <button style={{ ...btn, opacity: canSubmit && !busy ? 1 : 0.5 }} disabled={!canSubmit || busy} onClick={submit}>
           {busy ? "가입 중…" : "가입 신청"}
@@ -147,6 +161,8 @@ const card: CSSProperties = {
   flexDirection: "column",
   gap: 10,
 };
+const field: CSSProperties = { display: "flex", flexDirection: "column", gap: 4 };
+const lbl: CSSProperties = { fontSize: 13, fontWeight: 600, color: "#374151" };
 const inp: CSSProperties = {
   padding: 11,
   border: "1px solid #ccc",
