@@ -39,14 +39,14 @@ const EMPTY: BannerInput = {
   active: true,
 };
 
-/** 모르는 값이 오면 그대로 쓴다 - 예전에 자유 입력으로 넣은 것이 있을 수 있다. */
 /** 앱이 그리는 모양별 권장 이미지. 앱(myodoc InlineAd)의 기준과 맞춘다:
  *  자동이면 가로/세로 1.6 이상을 전체 배너로 본다. */
 const SIZE_HINT = {
   wide: "전체 배너: 1934×813px (가로:세로 약 2.4:1), 오른쪽 위는 AD 표시 자리",
-  compact: "작은 카드: 정사각형 300×300px 이상, 제목·서브타이틀은 그림 옆 한 줄씩",
+  compact: "작은 카드: 정사각형 300×300px 이상, 제목·서브타이틀이 그림 옆에 한 줄씩 (제목을 꼭 적을 것)",
 };
 
+/** 모르는 값이 오면 그대로 쓴다 - 예전에 자유 입력으로 넣은 것이 있을 수 있다. */
 const PLACEMENT_LABEL: Record<string, string> = {
   home: "홈",
   community: "커뮤니티",
@@ -61,8 +61,13 @@ export default function AdminBanners() {
   const listQuery = useQuery({ queryKey: ["admin", "banners"], queryFn: listBanners });
 
   const saveMutation = useMutation({
-    mutationFn: () =>
-      editingId ? updateBanner(editingId, form) : createBanner(form),
+    mutationFn: () => {
+      // 모양은 커뮤니티에서만 쓴다. 숨겨진 채 남은 값이 저장되면, 나중에
+      // 커뮤니티로 옮겼을 때 아무도 고른 적 없는 모양으로 나온다.
+      const layout = form.placement === "community" ? form.layout : "";
+      const body: BannerInput = { ...form, layout };
+      return editingId ? updateBanner(editingId, body) : createBanner(body);
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["admin", "banners"] });
       reset();
