@@ -40,10 +40,21 @@ const EMPTY: BannerInput = {
 };
 
 /** 앱이 그리는 모양별 권장 이미지. 앱(myodoc InlineAd)의 기준과 맞춘다:
- *  자동이면 가로/세로 1.6 이상을 전체 배너로 본다. */
+ *  자동이면 가로/세로 1.6 이상을 그림 제 비율 그대로 전체 폭(띠 배너)으로,
+ *  그 아래는 작은 카드로 그린다. '전체 배너'로 지정하면 홈 비율로 자른다.
+ *  업데이트 전 앱은 '작은 카드'로 지정한 배너만 받는다(백엔드 #211). */
 const SIZE_HINT = {
-  wide: "전체 배너: 1934×813px (가로:세로 약 2.4:1), 오른쪽 위는 AD 표시 자리",
-  compact: "작은 카드: 정사각형 300×300px 이상, 제목·서브타이틀이 그림 옆에 한 줄씩 (제목을 꼭 적을 것)",
+  home: "홈 배너: 1934×813px (가로:세로 약 2.4:1). 오른쪽 위는 AD 표시 자리라 비워 둘 것",
+  auto:
+    "띠 배너: 1934×540px 권장 (가로가 세로의 1.6배 이상이면 그 비율 그대로 목록 폭 전체). " +
+    "글씨는 그림 안에 넣고 제목 칸은 비울 것, 오른쪽 위는 '광고' 표시 자리. " +
+    "정사각형을 올리면 작은 카드로 나옴. 업데이트 전 앱에는 안 보임",
+  wide:
+    "전체 배너(지정): 홈 비율 1934×813px 로 잘라서 보임. 띠 배너(1934×540 등)는 '자동'으로 둘 것. " +
+    "업데이트 전 앱에는 안 보임",
+  compact:
+    "작은 카드: 정사각형 300×300px 이상. 제목(15자 안팎)·서브타이틀(20자 안팎)이 그림 옆에 한 줄씩 - 제목을 꼭 적을 것. " +
+    "업데이트 전 앱에도 보임",
 };
 
 /** 모르는 값이 오면 그대로 쓴다 - 예전에 자유 입력으로 넣은 것이 있을 수 있다. */
@@ -179,11 +190,7 @@ export default function AdminBanners() {
             </label>
           </div>
           <div style={{ marginTop: 6, fontSize: 13, color: "#666" }}>
-            {form.placement !== "community"
-              ? SIZE_HINT.wide
-              : form.layout
-                ? SIZE_HINT[form.layout]
-                : `${SIZE_HINT.wide} / ${SIZE_HINT.compact} — 자동이면 그림 비율로 정해짐`}
+            {form.placement !== "community" ? SIZE_HINT.home : SIZE_HINT[form.layout || "auto"]}
           </div>
           {form.image_url ? (
             <img
@@ -209,9 +216,9 @@ export default function AdminBanners() {
           {form.placement === "community" ? (
             <Field label="모양">
               <select value={form.layout ?? ""} onChange={setText("layout")} style={inp}>
-                <option value="">자동 — 가로로 긴 그림이면 전체 배너</option>
-                <option value="wide">전체 배너</option>
-                <option value="compact">작은 카드 (정사각형 썸네일)</option>
+                <option value="">자동 — 가로 그림은 띠 배너, 정사각형은 작은 카드</option>
+                <option value="wide">전체 배너 (홈 비율로 자름)</option>
+                <option value="compact">작은 카드 (정사각형, 업데이트 전 앱에도 보임)</option>
               </select>
             </Field>
           ) : null}
