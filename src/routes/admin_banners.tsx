@@ -28,7 +28,7 @@ function toLocalInputValue(iso: string): string {
 const EMPTY: BannerInput = {
   admin_name: "",
   is_ad: false,
-  layout: "",
+  layout: "wide",
   title: "",
   subtitle: "",
   badge_text: "",
@@ -40,10 +40,16 @@ const EMPTY: BannerInput = {
 };
 
 /** 앱이 그리는 모양별 권장 이미지. 앱(myodoc InlineAd)의 기준과 맞춘다:
- *  자동이면 가로/세로 1.6 이상을 전체 배너로 본다. */
+ *  전체 배너는 그림 제 비율 그대로 목록 폭 전체로, 좌측 썸네일은 64px 정사각형
+ *  + 글 두 줄로 그린다. 업데이트 전 앱은 좌측 썸네일 배너만 받는다(백엔드 #211). */
 const SIZE_HINT = {
-  wide: "전체 배너: 1934×813px (가로:세로 약 2.4:1), 오른쪽 위는 AD 표시 자리",
-  compact: "작은 카드: 정사각형 300×300px 이상, 제목·서브타이틀이 그림 옆에 한 줄씩 (제목을 꼭 적을 것)",
+  home: "홈 배너: 1934×813px (가로:세로 약 2.4:1). 오른쪽 위는 AD 표시 자리라 비워 둘 것",
+  wide:
+    "전체 배너: 1934×540px 권장 (띠 모양, 1934×813 도 가능 - 그림 비율 그대로 목록 폭 전체). " +
+    "글씨는 그림 안에 넣고 제목 칸은 비울 것, 오른쪽 위는 '광고' 표시 자리. 업데이트 전 앱에는 안 보임",
+  compact:
+    "좌측 썸네일: 정사각형 300×300px 이상. 제목(15자 안팎)·서브타이틀(20자 안팎)이 그림 오른쪽에 한 줄씩 - 제목을 꼭 적을 것. " +
+    "업데이트 전 앱에도 보임",
 };
 
 /** 모르는 값이 오면 그대로 쓴다 - 예전에 자유 입력으로 넣은 것이 있을 수 있다. */
@@ -64,6 +70,8 @@ export default function AdminBanners() {
     mutationFn: () => {
       // 모양은 커뮤니티에서만 쓴다. 숨겨진 채 남은 값이 저장되면, 나중에
       // 커뮤니티로 옮겼을 때 아무도 고른 적 없는 모양으로 나온다.
+      // 예전 '자동'(빈 값) 배너는 운영자가 모양을 고르기 전까지 그대로 둔다 -
+      // 앱이 그림 비율로 썸네일/전체를 정하던 것을 저장 한 번에 바꾸면 안 된다.
       const layout = form.placement === "community" ? form.layout : "";
       const body: BannerInput = { ...form, layout };
       return editingId ? updateBanner(editingId, body) : createBanner(body);
@@ -104,7 +112,8 @@ export default function AdminBanners() {
     setForm({
       admin_name: b.admin_name || b.title,
       is_ad: b.is_ad,
-      layout: b.layout ?? "",
+      // 빈 값은 커뮤니티의 예전 '자동'일 때만 남긴다. 홈 배너를 커뮤니티로 옮기면 전체 배너.
+      layout: b.layout ?? (b.placement === "community" ? "" : "wide"),
       title: b.title,
       subtitle: b.subtitle ?? "",
       badge_text: b.badge_text ?? "",
@@ -130,6 +139,9 @@ export default function AdminBanners() {
     !form.admin_name.trim() && "관리용 이름",
     !form.image_url.trim() && "이미지",
     !form.link_url.trim() && "연결 링크 URL",
+    // 좌측 썸네일은 그림이 2cm 라 글이 없으면 무슨 광고인지 알 수 없다.
+    form.placement === "community" && form.layout === "compact" && !form.title.trim() &&
+      "배너 제목(좌측 썸네일)",
   ].filter(Boolean);
 
   return (
@@ -179,11 +191,7 @@ export default function AdminBanners() {
             </label>
           </div>
           <div style={{ marginTop: 6, fontSize: 13, color: "#666" }}>
-            {form.placement !== "community"
-              ? SIZE_HINT.wide
-              : form.layout
-                ? SIZE_HINT[form.layout]
-                : `${SIZE_HINT.wide} / ${SIZE_HINT.compact} — 자동이면 그림 비율로 정해짐`}
+            {form.placement !== "community" ? SIZE_HINT.home : SIZE_HINT[form.layout || "wide"]}
           </div>
           {form.image_url ? (
             <img
@@ -209,9 +217,14 @@ export default function AdminBanners() {
           {form.placement === "community" ? (
             <Field label="모양">
               <select value={form.layout ?? ""} onChange={setText("layout")} style={inp}>
-                <option value="">자동 — 가로로 긴 그림이면 전체 배너</option>
-                <option value="wide">전체 배너</option>
-                <option value="compact">작은 카드 (정사각형 썸네일)</option>
+                {/* 예전에 자동으로 저장된 배너를 열었을 때만. 새로 고를 수는 없다. */}
+                {!form.layout ? (
+                  <option value="" disabled>
+                    자동(예전) — 그림 비율로 정해짐, 둘 중 하나로 바꿔 주세요
+                  </option>
+                ) : null}
+                <option value="wide">전체 배너 (목록 폭 전체)</option>
+                <option value="compact">좌측 썸네일 (정사각형 + 글 두 줄)</option>
               </select>
             </Field>
           ) : null}
