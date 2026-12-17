@@ -28,7 +28,7 @@ function toLocalInputValue(iso: string): string {
 const EMPTY: BannerInput = {
   admin_name: "",
   is_ad: false,
-  layout: "",
+  layout: "wide",
   title: "",
   subtitle: "",
   badge_text: "",
@@ -70,8 +70,9 @@ export default function AdminBanners() {
     mutationFn: () => {
       // 모양은 커뮤니티에서만 쓴다. 숨겨진 채 남은 값이 저장되면, 나중에
       // 커뮤니티로 옮겼을 때 아무도 고른 적 없는 모양으로 나온다.
-      // 예전에 '자동'(빈 값)으로 저장된 배너는 화면에 '전체 배너'로 보이므로 그대로 저장한다.
-      const layout = form.placement === "community" ? form.layout || "wide" : "";
+      // 예전 '자동'(빈 값) 배너는 운영자가 모양을 고르기 전까지 그대로 둔다 -
+      // 앱이 그림 비율로 썸네일/전체를 정하던 것을 저장 한 번에 바꾸면 안 된다.
+      const layout = form.placement === "community" ? form.layout : "";
       const body: BannerInput = { ...form, layout };
       return editingId ? updateBanner(editingId, body) : createBanner(body);
     },
@@ -111,7 +112,8 @@ export default function AdminBanners() {
     setForm({
       admin_name: b.admin_name || b.title,
       is_ad: b.is_ad,
-      layout: b.layout ?? "",
+      // 빈 값은 커뮤니티의 예전 '자동'일 때만 남긴다. 홈 배너를 커뮤니티로 옮기면 전체 배너.
+      layout: b.layout ?? (b.placement === "community" ? "" : "wide"),
       title: b.title,
       subtitle: b.subtitle ?? "",
       badge_text: b.badge_text ?? "",
@@ -137,6 +139,9 @@ export default function AdminBanners() {
     !form.admin_name.trim() && "관리용 이름",
     !form.image_url.trim() && "이미지",
     !form.link_url.trim() && "연결 링크 URL",
+    // 좌측 썸네일은 그림이 2cm 라 글이 없으면 무슨 광고인지 알 수 없다.
+    form.placement === "community" && form.layout === "compact" && !form.title.trim() &&
+      "배너 제목(좌측 썸네일)",
   ].filter(Boolean);
 
   return (
@@ -211,7 +216,13 @@ export default function AdminBanners() {
           {/* 홈은 늘 전체 배너 캐러셀이라 고를 것이 없다. */}
           {form.placement === "community" ? (
             <Field label="모양">
-              <select value={form.layout || "wide"} onChange={setText("layout")} style={inp}>
+              <select value={form.layout ?? ""} onChange={setText("layout")} style={inp}>
+                {/* 예전에 자동으로 저장된 배너를 열었을 때만. 새로 고를 수는 없다. */}
+                {!form.layout ? (
+                  <option value="" disabled>
+                    자동(예전) — 그림 비율로 정해짐, 둘 중 하나로 바꿔 주세요
+                  </option>
+                ) : null}
                 <option value="wide">전체 배너 (목록 폭 전체)</option>
                 <option value="compact">좌측 썸네일 (정사각형 + 글 두 줄)</option>
               </select>
