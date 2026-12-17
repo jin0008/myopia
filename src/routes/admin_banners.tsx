@@ -40,20 +40,15 @@ const EMPTY: BannerInput = {
 };
 
 /** 앱이 그리는 모양별 권장 이미지. 앱(myodoc InlineAd)의 기준과 맞춘다:
- *  자동이면 가로/세로 1.6 이상을 그림 제 비율 그대로 전체 폭(띠 배너)으로,
- *  그 아래는 작은 카드로 그린다. '전체 배너'로 지정하면 홈 비율로 자른다.
- *  업데이트 전 앱은 '작은 카드'로 지정한 배너만 받는다(백엔드 #211). */
+ *  전체 배너는 그림 제 비율 그대로 목록 폭 전체로, 좌측 썸네일은 64px 정사각형
+ *  + 글 두 줄로 그린다. 업데이트 전 앱은 좌측 썸네일 배너만 받는다(백엔드 #211). */
 const SIZE_HINT = {
   home: "홈 배너: 1934×813px (가로:세로 약 2.4:1). 오른쪽 위는 AD 표시 자리라 비워 둘 것",
-  auto:
-    "띠 배너: 1934×540px 권장 (가로가 세로의 1.6배 이상이면 그 비율 그대로 목록 폭 전체). " +
-    "글씨는 그림 안에 넣고 제목 칸은 비울 것, 오른쪽 위는 '광고' 표시 자리. " +
-    "정사각형을 올리면 작은 카드로 나옴. 업데이트 전 앱에는 안 보임",
   wide:
-    "전체 배너(지정): 홈 비율 1934×813px 로 잘라서 보임. 띠 배너(1934×540 등)는 '자동'으로 둘 것. " +
-    "업데이트 전 앱에는 안 보임",
+    "전체 배너: 1934×540px 권장 (띠 모양, 1934×813 도 가능 - 그림 비율 그대로 목록 폭 전체). " +
+    "글씨는 그림 안에 넣고 제목 칸은 비울 것, 오른쪽 위는 '광고' 표시 자리. 업데이트 전 앱에는 안 보임",
   compact:
-    "작은 카드: 정사각형 300×300px 이상. 제목(15자 안팎)·서브타이틀(20자 안팎)이 그림 옆에 한 줄씩 - 제목을 꼭 적을 것. " +
+    "좌측 썸네일: 정사각형 300×300px 이상. 제목(15자 안팎)·서브타이틀(20자 안팎)이 그림 오른쪽에 한 줄씩 - 제목을 꼭 적을 것. " +
     "업데이트 전 앱에도 보임",
 };
 
@@ -75,7 +70,8 @@ export default function AdminBanners() {
     mutationFn: () => {
       // 모양은 커뮤니티에서만 쓴다. 숨겨진 채 남은 값이 저장되면, 나중에
       // 커뮤니티로 옮겼을 때 아무도 고른 적 없는 모양으로 나온다.
-      const layout = form.placement === "community" ? form.layout : "";
+      // 예전에 '자동'(빈 값)으로 저장된 배너는 화면에 '전체 배너'로 보이므로 그대로 저장한다.
+      const layout = form.placement === "community" ? form.layout || "wide" : "";
       const body: BannerInput = { ...form, layout };
       return editingId ? updateBanner(editingId, body) : createBanner(body);
     },
@@ -190,7 +186,7 @@ export default function AdminBanners() {
             </label>
           </div>
           <div style={{ marginTop: 6, fontSize: 13, color: "#666" }}>
-            {form.placement !== "community" ? SIZE_HINT.home : SIZE_HINT[form.layout || "auto"]}
+            {form.placement !== "community" ? SIZE_HINT.home : SIZE_HINT[form.layout || "wide"]}
           </div>
           {form.image_url ? (
             <img
@@ -215,10 +211,9 @@ export default function AdminBanners() {
           {/* 홈은 늘 전체 배너 캐러셀이라 고를 것이 없다. */}
           {form.placement === "community" ? (
             <Field label="모양">
-              <select value={form.layout ?? ""} onChange={setText("layout")} style={inp}>
-                <option value="">자동 — 가로 그림은 띠 배너, 정사각형은 작은 카드</option>
-                <option value="wide">전체 배너 (홈 비율로 자름)</option>
-                <option value="compact">작은 카드 (정사각형, 업데이트 전 앱에도 보임)</option>
+              <select value={form.layout || "wide"} onChange={setText("layout")} style={inp}>
+                <option value="wide">전체 배너 (목록 폭 전체)</option>
+                <option value="compact">좌측 썸네일 (정사각형 + 글 두 줄)</option>
               </select>
             </Field>
           ) : null}
