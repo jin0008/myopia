@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from "react";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 
 import { partnerSignup } from "../../api/partner";
 
@@ -9,12 +9,15 @@ export default function PartnerSignup() {
   // 안경점 사장에게 "병원명"을 묻거나 병원 프로필 이야기를 하면, 잘못
   // 들어온 줄 알고 나간다.
   const [kind, setKind] = useState<"hospital" | "optical">("hospital");
-  const [form, setForm] = useState({
-    hospital_name: "",
-    contact_name: "",
-    email: "",
+  // myopia 의사 계정의 '파트너 가입' 버튼이 병원명·이름·이메일을 채워 보낸다
+  // (components/partner_invite). 고칠 수 있는 초깃값일 뿐이다.
+  const [params] = useSearchParams();
+  const [form, setForm] = useState(() => ({
+    hospital_name: params.get("hospital_name") ?? "",
+    contact_name: params.get("contact_name") ?? "",
+    email: params.get("email") ?? "",
     password: "",
-  });
+  }));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
