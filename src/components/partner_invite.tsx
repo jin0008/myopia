@@ -74,7 +74,7 @@ export function PartnerInviteTip() {
   if (!show) return null;
   return (
     <TipModal
-      title={ko ? "마이오닥 파트너로 병원을 알려 주세요" : "Join myodoc as a partner"}
+      title={ko ? "마이오닥 파트너 모집" : "Join myodoc as a partner"}
       onClose={dismiss}
       actions={
         <>
