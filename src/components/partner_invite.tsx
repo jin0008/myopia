@@ -90,20 +90,14 @@ export function PartnerInviteTip() {
         </>
       }
     >
-      <p style={{ margin: "0 0 10px", lineHeight: 1.6, color: "#374151" }}>
+      <p style={{ margin: 0, lineHeight: 1.6, color: "#374151", wordBreak: "keep-all" }}>
         {ko
-          ? "마이오닥은 보호자가 아이의 근시를 관리하고 근시 치료 병원을 찾는 앱입니다."
-          : "myodoc is an app where parents manage their child's myopia and find myopia clinics."}
-      </p>
-      <p style={{ margin: 0, lineHeight: 1.6, color: "#374151" }}>
+          ? "근시 치료 병원을 찾는 보호자에게 병원을 직접 소개해 보세요."
+          : "Introduce your clinic to parents looking for myopia care."}
+        <br />
         {ko
-          ? "파트너로 가입하면 병원 소개·진료시간·의료진·치료 항목을 직접 올리고, 보호자 질문에 답할 수 있습니다. 병원 이름과 연락처는 이 계정 정보로 미리 채워 드립니다."
-          : "As a partner you can publish your clinic's introduction, hours, doctors and treatments, and answer parents' questions. We'll prefill your details from this account."}
-      </p>
-      <p style={{ margin: "10px 0 0", fontSize: 13, color: "#6B7280" }}>
-        {ko
-          ? "가입 후 운영팀 확인을 거쳐 연결됩니다. 상단 메뉴의 '마이오닥 파트너 가입' 버튼으로 언제든 다시 열 수 있어요."
-          : "We'll verify your clinic after sign-up. You can reopen this anytime from the 'myodoc Partner' button in the top menu."}
+          ? "병원 정보를 올리고 보호자 질문에 답할 수 있습니다."
+          : "Publish your clinic details and answer parents' questions."}
       </p>
     </TipModal>
   );
