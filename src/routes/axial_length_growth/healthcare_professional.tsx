@@ -39,6 +39,7 @@ import { professionalRoleList, MOBILE_MEDIA } from "../../lib/constants";
 import HospitalSelector from "../../components/hospital_selector";
 import { hospitalDisplayName } from "../../lib/hospitalName";
 import { useLanguage } from "../../lib/language_context";
+import AutoImportPanel from "./auto_import";
 
 const CenteredDivWithGap = styled(CenteredDiv)`
   gap: 32px;
@@ -267,6 +268,7 @@ function PatientManage() {
             </BlackButton>
           </div>
         </PatientManageHeaderDiv>
+        <AutoImportPanel />
         <PatientList
           search={search}
           orderBy={orderBy}

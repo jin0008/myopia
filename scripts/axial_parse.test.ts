@@ -57,6 +57,17 @@ for (const [name, text, want] of cases) {
   assert.deepEqual(parseAxialReport(text), want, name);
 }
 
+// tesseract 는 OD 를 0D 로 읽기도 한다(그림으로 찍은 IOLMaster 700 시험에서 확인).
+assert.deepEqual(
+  parseAxialReport(`Patient ID: 00123456 Last name: HONG Date of birth: 2015-03-02
+Exam date: 2026-12-20
+Right eye 0D
+AL: 24.31 mm SD: 9 um
+Left eye 0S
+AL: 24.12 mm SD: 8 um`),
+  { regNo: "00123456", date: "2026-12-20", od: 24.31, os: 24.12 },
+);
+
 // 안축장이 없는 다른 검사 결과지는 건너뛴다.
 assert.equal(
   parseAxialReport(`Auto Refractometer  ID 1234\nR S -1.25 C -0.50 A 180\nL S -1.00 C -0.25 A 5`),

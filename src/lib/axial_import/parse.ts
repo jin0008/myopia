@@ -14,9 +14,9 @@ export type AxialReport = {
 
 const AL_RANGE = [15, 40] as const; // 백엔드 measurement 검증과 같다
 
-// 한 줄 안의 토큰: 안축장 라벨 | 다른 측정 라벨(여기서 값 읽기를 멈춤) | 눈 | 숫자
+// 한 줄 안의 토큰(OCR 이 OD 를 0D 로 읽기도 한다): 안축장 라벨 | 다른 측정 라벨(여기서 값 읽기를 멈춤) | 눈 | 숫자
 const TOKEN =
-  /(\bAL\b|\bAxial\s*Length\b|안축장)|\b(ACD|AQD|LT|WTW|CCT|K1|K2|SD|SNR|SE|TK1|TK2|CW)\b|(\bOD\b|\bRight\b|우안|\bR\b)|(\bOS\b|\bLeft\b|좌안|\bL\b)|((?<![\d.,])\d{2}[.,]\d{1,3}(?!\d))/gi;
+  /(\bAL\b|\bAxial\s*Length\b|안축장)|\b(ACD|AQD|LT|WTW|CCT|K1|K2|SD|SNR|SE|TK1|TK2|CW)\b|(\b[O0]D\b|\bRight\b|우안|\bR\b)|(\b[O0]S\b|\bLeft\b|좌안|\bL\b)|((?<![\d.,])\d{2}[.,]\d{1,3}(?!\d))/gi;
 const HAS_AL = /\bAL\b|\bAxial\s*Length\b|안축장/i;
 
 export function parseAxialReport(text: string): AxialReport | null {
