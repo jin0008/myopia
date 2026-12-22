@@ -13,7 +13,6 @@ type Picker = (o?: { mode?: "read"; id?: string }) => Promise<DirHandle>;
 
 const EXT = /\.(jpe?g|png|pdf)$/i;
 const RECENT_MS = 7 * 24 * 60 * 60 * 1000;
-const SEEN_MAX = 5000;
 
 export function folderSupported(): boolean {
   return typeof (window as unknown as { showDirectoryPicker?: Picker }).showDirectoryPicker === "function";
@@ -47,29 +46,61 @@ export function fileKey(f: File): string {
 
 /** 폴더 최상위의 최근 7일 결과 파일 중 아직 끝내지 않은 것. */
 export async function listNewFiles(handle: DirHandle): Promise<File[]> {
-  const seen = new Set((await idbGet("seen")) as string[] | undefined);
+  const done = new Set(await doneKeys());
   const since = Date.now() - RECENT_MS;
   const out: File[] = [];
   for await (const entry of handle.values()) {
     if (entry.kind !== "file" || !EXT.test(entry.name)) continue;
-    const file = await (entry as FileSystemFileHandle).getFile();
-    if (file.lastModified >= since && !seen.has(fileKey(file))) out.push(file);
+    try {
+      const file = await (entry as FileSystemFileHandle).getFile();
+      if (file.lastModified >= since && !done.has(fileKey(file))) out.push(file);
+    } catch (e) {
+      // PACS 전송 프로그램이 막 옮겼거나 장비가 아직 쓰는 중 - 이 파일만 다음에.
+      console.warn("axial import: skip", entry.name, e);
+    }
   }
   return out.sort((a, b) => a.lastModified - b.lastModified);
 }
 
+/** 훑다가 실패했을 때 권한이 정말 풀렸는지. */
+export async function stillGranted(handle: DirHandle): Promise<boolean> {
+  try {
+    return (await handle.queryPermission({ mode: "read" })) === "granted";
+  } catch {
+    return false;
+  }
+}
+
+// 끝낸 파일은 키마다 한 줄씩 둔다 - 배열 하나를 읽고 다시 쓰면 동시에 두 번 부를 때 하나가 날아간다.
+// ponytail: 지우지 않고 쌓는다. 하루 수십 건이면 몇 년 써도 작다.
 export async function markDone(key: string): Promise<void> {
-  const seen = ((await idbGet("seen")) as string[] | undefined) ?? [];
-  if (seen.includes(key)) return;
-  seen.push(key);
-  await idbSet("seen", seen.slice(-SEEN_MAX));
+  const d = await db();
+  return new Promise((resolve, reject) => {
+    const tx = d.transaction("done", "readwrite");
+    tx.objectStore("done").put(Date.now(), key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function doneKeys(): Promise<string[]> {
+  const d = await db();
+  return new Promise((resolve, reject) => {
+    const req = d.transaction("done").objectStore("done").getAllKeys();
+    req.onsuccess = () => resolve(req.result as string[]);
+    req.onerror = () => reject(req.error);
+  });
 }
 
 // --- IndexedDB 키-값 하나 ---
 function db(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open("axial_import", 1);
-    req.onupgradeneeded = () => req.result.createObjectStore("kv");
+    const req = indexedDB.open("axial_import", 2);
+    req.onupgradeneeded = () => {
+      const names = req.result.objectStoreNames;
+      if (!names.contains("kv")) req.result.createObjectStore("kv");
+      if (!names.contains("done")) req.result.createObjectStore("done");
+    };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });

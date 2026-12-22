@@ -16,6 +16,9 @@ function ocrWorker() {
     corePath: ocrCoreUrl,
     langPath: "/ocr", // public/ocr/eng.traineddata.gz
     workerBlobURL: false,
+  }).catch((e) => {
+    ocr = null; // 망이 잠깐 끊겨 준비에 실패해도 다음 파일에서 다시 시도
+    throw e;
   });
   return ocr;
 }
@@ -48,18 +51,18 @@ export async function extractText(file: File): Promise<string> {
 
 // pdf.js 는 글자 조각을 흩어서 준다. 같은 높이(y)끼리 한 줄로 묶어야
 // "OD right ... OS left" 같은 두 칸 결과지가 OCR 결과와 같은 모양이 된다.
+// 위에서부터 내려가며 앞 줄 첫 조각과 3pt 안쪽이면 같은 줄로 본다(고정 칸으로 반올림하면
+// 451.4·451.6 처럼 경계 양쪽에 걸친 조각이 두 줄로 쪼개진다).
 async function pageLines(page: pdfjs.PDFPageProxy): Promise<string> {
   const content = await page.getTextContent();
-  const rows = new Map<number, { x: number; s: string }[]>();
-  for (const item of content.items) {
-    if (!("str" in item) || !item.str.trim()) continue;
-    const y = Math.round(item.transform[5] / 3); // 3pt 안쪽 차이는 같은 줄
-    const row = rows.get(y) ?? [];
-    row.push({ x: item.transform[4], s: item.str });
-    rows.set(y, row);
+  const items = content.items
+    .flatMap((it) => ("str" in it && it.str.trim() ? [{ x: it.transform[4], y: it.transform[5], s: it.str }] : []))
+    .sort((a, b) => b.y - a.y);
+  const rows: { y: number; parts: typeof items }[] = [];
+  for (const it of items) {
+    const last = rows[rows.length - 1];
+    if (last && last.y - it.y <= 3) last.parts.push(it);
+    else rows.push({ y: it.y, parts: [it] });
   }
-  return [...rows.entries()]
-    .sort((a, b) => b[0] - a[0])
-    .map(([, row]) => row.sort((a, b) => a.x - b.x).map((r) => r.s).join("  "))
-    .join("\n");
+  return rows.map((r) => r.parts.sort((a, b) => a.x - b.x).map((p) => p.s).join("  ")).join("\n");
 }

@@ -1,7 +1,7 @@
 // 실행: node scripts/axial_parse.test.ts  (Node 23.6+ 는 TS 타입을 그냥 벗겨 실행한다)
 // 결과지 텍스트는 공개된 장비 출력물 형식을 흉내 낸 것. 실제 샘플이 오면 여기에 추가한다.
 import assert from "node:assert/strict";
-import { normalizeRegNo, parseAxialReport } from "../src/lib/axial_import/parse.ts";
+import { foldRegNo, normalizeRegNo, parseAxialReport } from "../src/lib/axial_import/parse.ts";
 
 const cases: [string, string, ReturnType<typeof parseAxialReport>][] = [
   [
@@ -84,9 +84,24 @@ assert.deepEqual(parseAxialReport("Patient ID 99\nOD AL: 24.00 mm"), {
 assert.equal(normalizeRegNo(" 00123 456 "), "123456");
 assert.equal(normalizeRegNo("a-0102"), "A0102");
 assert.equal(normalizeRegNo("0000"), "0");
-// 실제 tesseract 가 TEST0001 을 TEST0QO1·TESTO0O1 로 읽었다.
-assert.equal(normalizeRegNo("TEST0QO1"), normalizeRegNo("TEST0001"));
-assert.equal(normalizeRegNo("TESTO0O1"), normalizeRegNo("TEST0001"));
-assert.equal(normalizeRegNo("O0123"), normalizeRegNo("123"));
+// 실제 tesseract 가 TEST0001 을 TEST0QO1·TESTO0O1 로 읽었다 - 추천(fold)으로는 맞고, 자동(normalize)으론 안 맞는다.
+assert.equal(foldRegNo("TEST0QO1"), foldRegNo("TEST0001"));
+assert.equal(foldRegNo("TESTO0O1"), foldRegNo("TEST0001"));
+assert.equal(foldRegNo("O0123"), foldRegNo("123"));
+assert.notEqual(normalizeRegNo("TEST0QO1"), normalizeRegNo("TEST0001"));
+assert.notEqual(normalizeRegNo("S1234"), normalizeRegNo("51234"));
+
+// 안축장 줄의 날짜(20.12.2026)를 값으로 읽지 않는다.
+assert.deepEqual(parseAxialReport("ID 1\nAxial length 20.12.2026 OD 22.87 OS 22.95"), {
+  regNo: "1", date: "2026-12-20", od: 22.87, os: 22.95,
+});
+// 다른 줄의 홑글자 R(각막 곡률) 때문에 좌안 구역이 우안으로 바뀌지 않는다.
+assert.deepEqual(parseAxialReport("ID 1\nRight eye OD\nAL: 23.51 mm\nLeft eye OS\nR: 7.85 mm\nAL: 23.40 mm"), {
+  regNo: "1", date: null, od: 23.51, os: 23.4,
+});
+// 안축장 줄 안의 홑글자 R·L 은 눈으로 본다(AL-Scan 형식).
+assert.deepEqual(parseAxialReport("ID 1\nR AL 23.51 mm  L AL 23.62 mm"), {
+  regNo: "1", date: null, od: 23.51, os: 23.62,
+});
 
 console.log("axial_parse: ok");

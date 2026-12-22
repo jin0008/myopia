@@ -10,7 +10,7 @@ import { getInstrumentList } from "../../api/static";
 import { registerMeasurement } from "../../api/measurement";
 import { PrimaryButton, PrimaryNagativeButton } from "../../components/button";
 import { useLanguage } from "../../lib/language_context";
-import { normalizeRegNo, parseAxialReport } from "../../lib/axial_import/parse";
+import { foldRegNo, normalizeRegNo, parseAxialReport } from "../../lib/axial_import/parse";
 import {
   fileKey,
   folderSupported,
@@ -20,6 +20,7 @@ import {
   markDone,
   pickFolder,
   requestFolderPermission,
+  stillGranted,
   type DirHandle,
 } from "../../lib/axial_import/folder";
 
@@ -31,10 +32,13 @@ type Item = {
   file: File;
   url: string;
   fromFolder: boolean;
-  status: "reading" | "ready" | "saving" | "error";
+  /** other: 안축장 결과지로 읽히지 않음 - 접힌 묶음에 따로 보인다. */
+  status: "reading" | "ready" | "saving" | "error" | "other";
   error?: string;
   regNo: string | null;
   patientId: string;
+  /** 병록번호가 OCR 혼동 글자만 다른 환자 - 자동으로 고르지 않고 추천만 한다. */
+  suggestId?: string;
   date: string;
   od: string;
   os: string;
@@ -48,11 +52,17 @@ function localDate(ms: number) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-function matchPatient(patients: Patient[], regNo: string | null): string {
-  if (!regNo) return "";
+// 정확히(대소문자·공백·앞자리 0 무시) 한 명이면 고른다. 아니면 OCR 혼동 글자만 다른
+// 한 명을 추천만 한다 - S1234 와 51234 처럼 다른 아이일 수 있어서.
+function matchPatient(patients: Patient[], regNo: string | null): { patientId: string; suggestId?: string } {
+  if (!regNo) return { patientId: "" };
   const n = normalizeRegNo(regNo);
-  const hits = patients.filter((p) => normalizeRegNo(p.registration_number) === n);
-  return hits.length === 1 ? hits[0].id : ""; // 둘 이상이면 사람이 고른다
+  const exact = patients.filter((p) => normalizeRegNo(p.registration_number) === n);
+  if (exact.length === 1) return { patientId: exact[0].id };
+  if (exact.length > 1) return { patientId: "" };
+  const f = foldRegNo(regNo);
+  const near = patients.filter((p) => foldRegNo(p.registration_number) === f);
+  return { patientId: "", suggestId: near.length === 1 ? near[0].id : undefined };
 }
 
 function validAl(s: string) {
@@ -114,17 +124,16 @@ export default function AutoImportPanel() {
       const { extractText } = await import("../../lib/axial_import/extract");
       const report = parseAxialReport(await extractText(file));
       if (report == null) {
-        // 같은 폴더에 다른 검사 결과도 떨어진다 - 조용히 넘긴다.
-        if (fromFolder) {
-          await markDone(key);
-          remove(key);
-        } else update(key, { status: "error", error: t("안축장 결과지가 아닙니다", "Not an axial length report") });
+        // 같은 폴더에 다른 검사 결과도 떨어진다. 다시 OCR 하지 않게 끝낸 것으로 기억하되,
+        // 안축장인데 못 읽은 것일 수 있으니 접힌 묶음에 남겨 직접 입력할 수 있게 한다.
+        if (fromFolder) await markDone(key);
+        update(key, { status: "other" });
         return;
       }
       update(key, {
         status: "ready",
         regNo: report.regNo,
-        patientId: matchPatient(latest.current.patients, report.regNo),
+        ...matchPatient(latest.current.patients, report.regNo),
         date: report.date ?? item.date,
         od: report.od?.toString() ?? "",
         os: report.os?.toString() ?? "",
@@ -155,9 +164,10 @@ export default function AutoImportPanel() {
         for (const f of await listNewFiles(folder.handle)) await processFile(f, true);
         setLastScan(new Date());
       } catch (e) {
-        // 권한이 풀렸거나 폴더가 사라졌다 - 다시 허용을 받게 한다.
+        // 권한이 정말 풀렸을 때만 멈추고 다시 허용을 받는다. 아니면 다음 훑기에 다시.
         console.error(e);
-        setFolder((cur) => (cur ? { ...cur, granted: false } : cur));
+        if (!(await stillGranted(folder.handle)))
+          setFolder((cur) => (cur ? { ...cur, granted: false } : cur));
       } finally {
         running = false;
       }
@@ -172,10 +182,16 @@ export default function AutoImportPanel() {
   useEffect(() => {
     setItems((xs) =>
       xs.map((x) => (x.status === "ready" && !x.patientId && x.regNo
-        ? { ...x, patientId: matchPatient(patients, x.regNo) }
+        ? { ...x, ...matchPatient(patients, x.regNo) }
         : x)),
     );
   }, [patientQuery.data]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 장비 목록·내 기본 장비가 늦게 오면 그 전에 올라온 줄의 빈 장비를 채운다.
+  useEffect(() => {
+    if (!defaultInstrument) return;
+    setItems((xs) => xs.map((x) => (x.instrumentId ? x : { ...x, instrumentId: defaultInstrument })));
+  }, [defaultInstrument]);
 
   async function connect() {
     try {
@@ -236,6 +252,10 @@ export default function AutoImportPanel() {
     }
   }
 
+  const rows = items.filter((x) => x.status !== "other");
+  const others = items.filter((x) => x.status === "other");
+  const regOf = (id?: string) => patients.find((p) => p.id === id)?.registration_number;
+
   return (
     <Panel
       $over={dragOver}
@@ -274,7 +294,7 @@ export default function AutoImportPanel() {
         </Row>
       </Head>
 
-      {items.length === 0 ? (
+      {rows.length === 0 ? (
         <Muted>{t("결과 파일(JPG·PNG·PDF)을 여기에 끌어다 놓아도 됩니다.", "You can also drop result files (JPG, PNG, PDF) here.")}</Muted>
       ) : (
         <Table>
@@ -290,7 +310,7 @@ export default function AutoImportPanel() {
             </tr>
           </thead>
           <tbody>
-            {items.map((x) => {
+            {rows.map((x) => {
               const busy = x.status === "reading" || x.status === "saving";
               const canSave = x.status === "ready" && !!x.patientId && !!x.date && !!x.instrumentId
                 && validAl(x.od) && validAl(x.os);
@@ -314,7 +334,18 @@ export default function AutoImportPanel() {
                           <option value="">{t("환자 선택", "Select patient")}{x.regNo ? ` (${x.regNo})` : ""}</option>
                           {patients.map((p) => <option key={p.id} value={p.id}>{p.registration_number}</option>)}
                         </select>
-                        {!x.patientId && <Warn>{t("병록번호와 일치하는 환자가 없습니다", "No matching patient")}</Warn>}
+                        {/* 고른 환자와 결과지 번호가 다를 수 있으니 읽은 번호를 늘 보인다. */}
+                        <Muted style={{ display: "block", fontSize: 12 }}>
+                          {t("결과지 번호", "Read ID")}: {x.regNo ?? "-"}
+                        </Muted>
+                        {!x.patientId && x.suggestId ? (
+                          <SuggestBtn type="button" disabled={busy}
+                            onClick={() => update(x.key, { patientId: x.suggestId!, dupWarned: false })}>
+                            {t(`비슷한 번호: ${regOf(x.suggestId)} 선택`, `Similar: ${regOf(x.suggestId)} — select`)}
+                          </SuggestBtn>
+                        ) : !x.patientId && (
+                          <Warn>{t("병록번호와 일치하는 환자가 없습니다", "No matching patient")}</Warn>
+                        )}
                       </td>
                       <td>
                         <input type="date" value={x.date} disabled={busy}
@@ -331,6 +362,7 @@ export default function AutoImportPanel() {
                       <td>
                         <select value={x.instrumentId} disabled={busy}
                           onChange={(e) => update(x.key, { instrumentId: e.target.value })}>
+                          <option value="">{t("장비 선택", "Select")}</option>
                           {instruments.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
                         </select>
                       </td>
@@ -355,6 +387,21 @@ export default function AutoImportPanel() {
             })}
           </tbody>
         </Table>
+      )}
+
+      {others.length > 0 && (
+        <details>
+          <summary><Muted>{t(`안축장 결과로 읽히지 않은 파일 ${others.length}개`, `${others.length} file(s) not read as axial length`)}</Muted></summary>
+          {others.map((x) => (
+            <Row key={x.key} style={{ marginTop: 8 }}>
+              <a href={x.url} target="_blank" rel="noreferrer">{x.file.name}</a>
+              <SuggestBtn type="button" onClick={() => update(x.key, { status: "ready" })}>
+                {t("직접 입력", "Enter manually")}
+              </SuggestBtn>
+              <SuggestBtn type="button" onClick={() => remove(x.key)}>{t("숨기기", "Hide")}</SuggestBtn>
+            </Row>
+          ))}
+        </details>
       )}
     </Panel>
   );
@@ -391,6 +438,16 @@ const Warn = styled.div`
   color: #d93025;
   font-size: 12px;
   margin-top: 4px;
+`;
+const SuggestBtn = styled.button`
+  background: none;
+  border: none;
+  padding: 0;
+  margin-top: 4px;
+  color: #00B167;
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
 `;
 const PickLink = styled.span`
   color: #00B167;
