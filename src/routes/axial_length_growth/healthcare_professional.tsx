@@ -268,7 +268,8 @@ function PatientManage() {
             </BlackButton>
           </div>
         </PatientManageHeaderDiv>
-        <AutoImportPanel />
+        {/* 공개 범위는 백엔드 AXIAL_IMPORT_EMAILS("*" 면 전체). 로컬 개발 서버에선 늘 보인다. */}
+        {(user.axial_import || import.meta.env.DEV) && <AutoImportPanel />}
         <PatientList
           search={search}
           orderBy={orderBy}
