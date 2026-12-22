@@ -91,7 +91,15 @@ function toIso(y: number, m: number, d: number): string | null {
   return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 }
 
-/** 병록번호 비교용: 대문자, 영숫자만, 앞자리 0 제거. */
+// OCR 이 헷갈리는 글자를 숫자로 접는다. 양쪽(OCR 값·DB 값)을 똑같이 접으므로
+// 진짜 글자가 든 번호도 서로 맞는다. 매칭은 한 명일 때만 하니 겹치면 사람이 고른다.
+const OCR_FOLD: Record<string, string> = { O: "0", Q: "0", D: "0", I: "1", L: "1", S: "5", B: "8", Z: "2" };
+
+/** 병록번호 비교용: 대문자, 영숫자만, OCR 혼동 글자 접기, 앞자리 0 제거. */
 export function normalizeRegNo(s: string): string {
-  return s.toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^0+(?=.)/, "");
+  return s
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "")
+    .replace(/[OQDILSBZ]/g, (c) => OCR_FOLD[c])
+    .replace(/^0+(?=.)/, "");
 }

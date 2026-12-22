@@ -84,5 +84,9 @@ assert.deepEqual(parseAxialReport("Patient ID 99\nOD AL: 24.00 mm"), {
 assert.equal(normalizeRegNo(" 00123 456 "), "123456");
 assert.equal(normalizeRegNo("a-0102"), "A0102");
 assert.equal(normalizeRegNo("0000"), "0");
+// 실제 tesseract 가 TEST0001 을 TEST0QO1·TESTO0O1 로 읽었다.
+assert.equal(normalizeRegNo("TEST0QO1"), normalizeRegNo("TEST0001"));
+assert.equal(normalizeRegNo("TESTO0O1"), normalizeRegNo("TEST0001"));
+assert.equal(normalizeRegNo("O0123"), normalizeRegNo("123"));
 
 console.log("axial_parse: ok");
