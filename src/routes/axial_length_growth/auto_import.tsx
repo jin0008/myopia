@@ -8,7 +8,7 @@ import { UserContext } from "../../App";
 import { getPatientDetail, getPatients } from "../../api/patient";
 import { getInstrumentList } from "../../api/static";
 import { registerMeasurement } from "../../api/measurement";
-import { PrimaryButton, PrimaryNagativeButton } from "../../components/button";
+import { PrimaryButton } from "../../components/button";
 import { useLanguage } from "../../lib/language_context";
 import { foldRegNo, normalizeRegNo, parseAxialReport } from "../../lib/axial_import/parse";
 import {
@@ -270,12 +270,12 @@ export default function AutoImportPanel() {
             <Muted>{t("이 브라우저는 폴더 연결을 지원하지 않습니다 (크롬·엣지 사용). 파일을 끌어다 놓아 주세요.",
               "Folder connection needs Chrome or Edge. Drop files here instead.")}</Muted>
           ) : folder == null ? (
-            <PrimaryButton onClick={connect}>{t("결과 폴더 연결", "Connect results folder")}</PrimaryButton>
+            <SmallButton onClick={connect}>{t("결과 폴더 연결", "Connect results folder")}</SmallButton>
           ) : !folder.granted ? (
             <>
               <Muted>{t(`'${folder.handle.name}' 폴더를 다시 허용해 주세요`, `Allow '${folder.handle.name}' again`)}</Muted>
-              <PrimaryButton onClick={regrant}>{t("다시 허용", "Allow")}</PrimaryButton>
-              <PrimaryNagativeButton onClick={disconnect}>{t("연결 해제", "Disconnect")}</PrimaryNagativeButton>
+              <SmallButton onClick={regrant}>{t("다시 허용", "Allow")}</SmallButton>
+              <GhostButton onClick={disconnect}>{t("연결 해제", "Disconnect")}</GhostButton>
             </>
           ) : (
             <>
@@ -283,7 +283,7 @@ export default function AutoImportPanel() {
                 {t("연결됨", "Connected")}: <b>{folder.handle.name}</b>
                 {lastScan && ` · ${t("마지막 확인", "last checked")} ${lastScan.toLocaleTimeString()}`}
               </Muted>
-              <PrimaryNagativeButton onClick={disconnect}>{t("연결 해제", "Disconnect")}</PrimaryNagativeButton>
+              <GhostButton onClick={disconnect}>{t("연결 해제", "Disconnect")}</GhostButton>
             </>
           )}
           <label>
@@ -369,16 +369,16 @@ export default function AutoImportPanel() {
                     </>
                   )}
                   <td>
-                    <Row>
+                    <Actions>
                       {x.status !== "reading" && x.status !== "error" && (
-                        <PrimaryButton disabled={!canSave} onClick={() => confirm(x)}>
+                        <SmallButton disabled={!canSave} onClick={() => confirm(x)}>
                           {x.status === "saving" ? "…" : x.dupWarned ? t("그래도 저장", "Save anyway") : t("확인", "Confirm")}
-                        </PrimaryButton>
+                        </SmallButton>
                       )}
-                      <PrimaryNagativeButton disabled={busy} onClick={() => skip(x)}>
+                      <GhostButton disabled={busy} onClick={() => skip(x)}>
                         {t("건너뛰기", "Skip")}
-                      </PrimaryNagativeButton>
-                    </Row>
+                      </GhostButton>
+                    </Actions>
                     {x.dupWarned && <Warn>{t("이 날짜 측정이 이미 있습니다", "A measurement already exists on this date")}</Warn>}
                     {x.status === "ready" && x.error && <Warn>{x.error}</Warn>}
                   </td>
@@ -439,6 +439,22 @@ const Warn = styled.div`
   font-size: 12px;
   margin-top: 4px;
 `;
+const SmallButton = styled(PrimaryButton)`
+  height: 36px;
+  padding: 0 16px;
+  white-space: nowrap;
+`;
+const GhostButton = styled(SmallButton)`
+  background: white;
+  color: #1d1d1f;
+  border: 1px solid #d0d0d5;
+  &:hover { background: #f5f5f7; opacity: 1; }
+`;
+const Actions = styled.div`
+  display: flex;
+  gap: 8px;
+  flex-wrap: nowrap;
+`;
 const SuggestBtn = styled.button`
   background: none;
   border: none;
@@ -460,17 +476,21 @@ const Table = styled.table`
   border-collapse: collapse;
   font-size: 14px;
   th { text-align: left; color: #6e6e73; font-weight: 500; padding: 6px 8px; }
-  td { padding: 8px; border-top: 1px solid #f0f0f0; vertical-align: top; }
-  select, input { padding: 6px 8px; border: 1px solid #e0e0e0; border-radius: 8px; }
+  td { padding: 10px 8px; border-top: 1px solid #f0f0f0; vertical-align: top; }
+  /* 입력칸·버튼 높이를 36px 로 맞춰 한 줄에 나란히 선다 */
+  select, input { height: 36px; box-sizing: border-box; padding: 0 8px; border: 1px solid #e0e0e0; border-radius: 8px; background: white; }
+  select { max-width: 200px; }
 `;
 const NumIn = styled.input.attrs({ inputMode: "decimal" })<{ $bad: boolean }>`
   width: 72px;
   border-color: ${(p) => (p.$bad ? "#d93025" : "#e0e0e0")} !important;
 `;
+// 결과지는 글자가 위쪽에 몰려 있어 가운데를 자르면 하얗게만 보인다 - 왼쪽 위를 보인다.
 const Thumb = styled.img`
   width: 64px;
   height: 48px;
   object-fit: cover;
+  object-position: top left;
   border-radius: 6px;
   border: 1px solid #e0e0e0;
 `;
