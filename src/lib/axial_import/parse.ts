@@ -1,0 +1,110 @@
+// 안축장 결과지 텍스트(PDF 글자층이나 OCR 결과)에서 병록번호·검사일·양안 안축장을 뽑는다.
+// 장비별 좌표가 아니라 라벨 글자로 찾는다 - 샘플 없이 흔한 장비를 한 규칙으로 덮기 위해.
+// ponytail: 라벨 규칙 하나. 실제 결과지가 이 규칙을 벗어나면 scripts/axial_parse.test.ts 에
+// 그 텍스트를 넣고 규칙을 넓힌다.
+// 이 파일은 다른 모듈을 가져오지 않는다(node 로 바로 시험하기 위해).
+
+export type AxialReport = {
+  regNo: string | null;
+  /** YYYY-MM-DD. 모호하면(03/04/2026) null - 파일 날짜로 대신한다. */
+  date: string | null;
+  od: number | null;
+  os: number | null;
+};
+
+const AL_RANGE = [15, 40] as const; // 백엔드 measurement 검증과 같다
+
+// 한 줄 안의 토큰(OCR 이 OD 를 0D 로 읽기도 한다):
+// 1 안축장 라벨 | 2 다른 측정 라벨(여기서 값 읽기를 멈춤) | 3 우안 | 4 좌안 | 5 홑글자 R | 6 홑글자 L | 7 숫자
+// 홑글자 R·L 은 안축장 줄 안에서만 눈으로 본다 - 다른 줄의 "R: 7.85"(각막 곡률) 같은 데 끌려가지 않게.
+// 숫자 뒤에 [.,/-]숫자 가 붙으면 날짜(20.12.2026)의 일부라 뺀다.
+const TOKEN =
+  /(\bAL\b|\bAxial\s*Length\b|안축장)|\b(ACD|AQD|LT|WTW|CCT|K1|K2|SD|SNR|SE|TK1|TK2|CW)\b|(\b[O0]D\b|\bRight\b|우안)|(\b[O0]S\b|\bLeft\b|좌안)|(\bR\b)|(\bL\b)|((?<![\d.,/-])\d{2}[.,]\d{1,3}(?!\d|[.,/-]\d))/gi;
+const HAS_AL = /\bAL\b|\bAxial\s*Length\b|안축장/i;
+
+export function parseAxialReport(text: string): AxialReport | null {
+  const lines = text.split(/\r?\n/);
+  if (!lines.some((l) => HAS_AL.test(l))) return null;
+
+  let od: number | null = null;
+  let os: number | null = null;
+  // "Right eye OD" 같은 구역 머리말이 정한 눈. "OD right  OS left" 처럼 둘 다면 칸 순서로.
+  let sectionEye: "od" | "os" | null = null;
+
+  for (const line of lines) {
+    const tokens = [...line.matchAll(TOKEN)];
+    if (!HAS_AL.test(line)) {
+      // 홑글자 R·L(5·6)은 머리말로 치지 않는다.
+      const eyes = new Set(tokens.flatMap((t) => (t[3] ? ["od"] : t[4] ? ["os"] : [])));
+      if (eyes.size === 1) sectionEye = [...eyes][0] as "od" | "os";
+      else if (eyes.size === 2) sectionEye = null;
+      continue;
+    }
+    let active = false;
+    let pending: "od" | "os" | null = null;
+    for (const t of tokens) {
+      if (t[1]) active = true;
+      else if (t[2]) active = false;
+      else if (t[3] || t[5]) pending = "od";
+      else if (t[4] || t[6]) pending = "os";
+      else if (t[7] && active) {
+        const v = Number(t[7].replace(",", "."));
+        if (v < AL_RANGE[0] || v > AL_RANGE[1]) continue;
+        const eye = pending ?? sectionEye ?? (od == null ? "od" : "os");
+        if (eye === "od" && od == null) od = v;
+        else if (eye === "os" && os == null) os = v;
+        pending = null;
+      }
+    }
+  }
+  if (od == null && os == null) return null;
+  return { regNo: findRegNo(text), date: findDate(lines), od, os };
+}
+
+function findRegNo(text: string): string | null {
+  const strong =
+    /(?:\bPatient\s*ID\b|\bPID\b|환자\s*번호|등록\s*번호|병록\s*번호|차트\s*번호)\s*[:#]?\s*([A-Za-z0-9][A-Za-z0-9-]{0,19})/i;
+  const weak = /\bID\b\s*[:#]?\s*([A-Za-z0-9][A-Za-z0-9-]{0,19})/i;
+  for (const re of [strong, weak]) {
+    const m = text.match(re);
+    if (m && /\d/.test(m[1])) return m[1];
+  }
+  return null;
+}
+
+function findDate(lines: string[]): string | null {
+  const usable = lines.filter((l) => !/birth|\bDOB\b|생년/i.test(l));
+  const labeled = usable.filter((l) => /exam|measure|date|검사|측정/i.test(l));
+  for (const line of [...labeled, ...usable]) {
+    const ymd = line.match(/(20\d{2})[-./](\d{1,2})[-./](\d{1,2})/);
+    if (ymd) return toIso(+ymd[1], +ymd[2], +ymd[3]);
+    const xy = line.match(/(\d{1,2})([-./])(\d{1,2})\2(20\d{2})/);
+    if (xy) {
+      const [a, b, y] = [+xy[1], +xy[3], +xy[4]];
+      // 20.12.2026 처럼 점이면 유럽식 일.월. 빗금·하이픈은 12 를 넘는 쪽으로만 판단.
+      if (xy[2] === "." || a > 12) return toIso(y, b, a);
+      if (b > 12) return toIso(y, a, b);
+      return null;
+    }
+  }
+  return null;
+}
+
+function toIso(y: number, m: number, d: number): string | null {
+  if (m < 1 || m > 12 || d < 1 || d > 31) return null;
+  return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+
+/** 병록번호 비교용: 대문자, 영숫자만, 앞자리 0 제거. 이게 같을 때만 환자를 자동으로 고른다. */
+export function normalizeRegNo(s: string): string {
+  return s.toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^0+(?=.)/, "");
+}
+
+// OCR 이 헷갈리는 글자를 숫자로 접는다(TEST0001 → TEST0QO1 로 읽힌 적 있음).
+// 서로 다른 번호(S1234·51234)도 같아지므로 자동 선택엔 쓰지 않고 "추천"으로만 보인다.
+const OCR_FOLD: Record<string, string> = { O: "0", Q: "0", D: "0", I: "1", L: "1", S: "5", B: "8", Z: "2" };
+
+/** 추천용 느슨한 비교 값. */
+export function foldRegNo(s: string): string {
+  return normalizeRegNo(s).replace(/[OQDILSBZ]/g, (c) => OCR_FOLD[c]).replace(/^0+(?=.)/, "");
+}

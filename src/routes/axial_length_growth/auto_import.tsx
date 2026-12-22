@@ -1,0 +1,495 @@
+// 안축장 결과 자동 입력 - 환자 목록 화면 위 패널.
+// 결과 폴더(또는 끌어다 놓은 파일)를 읽어 대기 목록에 올리고, 의사가 확인하면
+// 기존 POST /measurement 로 저장한다. 설계: docs/superpowers/specs/2026-12-22-axial-length-auto-import-design.md
+import { useContext, useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import styled from "styled-components";
+import { UserContext } from "../../App";
+import { getPatientDetail, getPatients } from "../../api/patient";
+import { getInstrumentList } from "../../api/static";
+import { registerMeasurement } from "../../api/measurement";
+import { PrimaryButton, PrimaryNagativeButton } from "../../components/button";
+import { useLanguage } from "../../lib/language_context";
+import { foldRegNo, normalizeRegNo, parseAxialReport } from "../../lib/axial_import/parse";
+import {
+  fileKey,
+  folderSupported,
+  forgetFolder,
+  listNewFiles,
+  loadFolder,
+  markDone,
+  pickFolder,
+  requestFolderPermission,
+  stillGranted,
+  type DirHandle,
+} from "../../lib/axial_import/folder";
+
+const SCAN_MS = 10_000;
+
+type Patient = { id: string; registration_number: string };
+type Item = {
+  key: string;
+  file: File;
+  url: string;
+  fromFolder: boolean;
+  /** other: 안축장 결과지로 읽히지 않음 - 접힌 묶음에 따로 보인다. */
+  status: "reading" | "ready" | "saving" | "error" | "other";
+  error?: string;
+  regNo: string | null;
+  patientId: string;
+  /** 병록번호가 OCR 혼동 글자만 다른 환자 - 자동으로 고르지 않고 추천만 한다. */
+  suggestId?: string;
+  date: string;
+  od: string;
+  os: string;
+  instrumentId: string;
+  /** 같은 날 측정이 이미 있다는 경고를 본 뒤 - 다음 확인은 그대로 저장. */
+  dupWarned?: boolean;
+};
+
+function localDate(ms: number) {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+// 정확히(대소문자·공백·앞자리 0 무시) 한 명이면 고른다. 아니면 OCR 혼동 글자만 다른
+// 한 명을 추천만 한다 - S1234 와 51234 처럼 다른 아이일 수 있어서.
+function matchPatient(patients: Patient[], regNo: string | null): { patientId: string; suggestId?: string } {
+  if (!regNo) return { patientId: "" };
+  const n = normalizeRegNo(regNo);
+  const exact = patients.filter((p) => normalizeRegNo(p.registration_number) === n);
+  if (exact.length === 1) return { patientId: exact[0].id };
+  if (exact.length > 1) return { patientId: "" };
+  const f = foldRegNo(regNo);
+  const near = patients.filter((p) => foldRegNo(p.registration_number) === f);
+  return { patientId: "", suggestId: near.length === 1 ? near[0].id : undefined };
+}
+
+function validAl(s: string) {
+  const v = Number(s);
+  return s.trim() !== "" && v >= 15 && v <= 40;
+}
+
+export default function AutoImportPanel() {
+  const { user } = useContext(UserContext);
+  const { language } = useLanguage();
+  const t = (ko: string, en: string) => (language === "ko" ? ko : en);
+  const queryClient = useQueryClient();
+
+  const patientQuery = useQuery({
+    queryKey: ["patient", "created_at", "desc"],
+    queryFn: () => getPatients("created_at", "desc"),
+  });
+  const instrumentQuery = useQuery({
+    queryKey: ["instrument"],
+    queryFn: getInstrumentList,
+    staleTime: Infinity,
+    gcTime: Infinity,
+  });
+  const patients: Patient[] = patientQuery.data ?? [];
+  const instruments: { id: string; name: string }[] = instrumentQuery.data ?? [];
+  const defaultInstrument =
+    user?.healthcare_professional?.default_instrument_id ?? instruments[0]?.id ?? "";
+
+  const [items, setItems] = useState<Item[]>([]);
+  const [folder, setFolder] = useState<{ handle: DirHandle; granted: boolean } | null>(null);
+  const [lastScan, setLastScan] = useState<Date | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+  const inProgress = useRef(new Set<string>());
+  const latest = useRef({ patients, defaultInstrument });
+  latest.current = { patients, defaultInstrument };
+  const supported = folderSupported();
+
+  const update = (key: string, patch: Partial<Item>) =>
+    setItems((xs) => xs.map((x) => (x.key === key ? { ...x, ...patch } : x)));
+  const remove = (key: string) =>
+    setItems((xs) => {
+      const gone = xs.find((x) => x.key === key);
+      if (gone) URL.revokeObjectURL(gone.url);
+      inProgress.current.delete(key);
+      return xs.filter((x) => x.key !== key);
+    });
+
+  async function processFile(file: File, fromFolder: boolean) {
+    const key = fileKey(file);
+    if (inProgress.current.has(key)) return;
+    inProgress.current.add(key);
+    const item: Item = {
+      key, file, fromFolder, url: URL.createObjectURL(file), status: "reading",
+      regNo: null, patientId: "", date: localDate(file.lastModified), od: "", os: "",
+      instrumentId: latest.current.defaultInstrument,
+    };
+    setItems((xs) => [...xs, item]);
+    try {
+      const { extractText } = await import("../../lib/axial_import/extract");
+      const report = parseAxialReport(await extractText(file));
+      if (report == null) {
+        // 같은 폴더에 다른 검사 결과도 떨어진다. 다시 OCR 하지 않게 끝낸 것으로 기억하되,
+        // 안축장인데 못 읽은 것일 수 있으니 접힌 묶음에 남겨 직접 입력할 수 있게 한다.
+        if (fromFolder) await markDone(key);
+        update(key, { status: "other" });
+        return;
+      }
+      update(key, {
+        status: "ready",
+        regNo: report.regNo,
+        ...matchPatient(latest.current.patients, report.regNo),
+        date: report.date ?? item.date,
+        od: report.od?.toString() ?? "",
+        os: report.os?.toString() ?? "",
+      });
+    } catch (e) {
+      console.error(e);
+      update(key, { status: "error", error: t("파일을 읽지 못했습니다", "Could not read the file") });
+    }
+  }
+
+  // 저장해 둔 폴더 불러오기
+  useEffect(() => {
+    if (!supported) return;
+    loadFolder()
+      .then((f) => f && setFolder({ handle: f.handle, granted: f.permission === "granted" }))
+      .catch(console.error);
+  }, [supported]);
+
+  // 10초마다 훑기 (환자 목록이 있어야 매칭이 된다)
+  const patientsReady = patientQuery.isSuccess && instrumentQuery.isSuccess;
+  useEffect(() => {
+    if (!folder?.granted || !patientsReady) return;
+    let running = false;
+    const scan = async () => {
+      if (running) return;
+      running = true;
+      try {
+        for (const f of await listNewFiles(folder.handle)) await processFile(f, true);
+        setLastScan(new Date());
+      } catch (e) {
+        // 권한이 정말 풀렸을 때만 멈추고 다시 허용을 받는다. 아니면 다음 훑기에 다시.
+        console.error(e);
+        if (!(await stillGranted(folder.handle)))
+          setFolder((cur) => (cur ? { ...cur, granted: false } : cur));
+      } finally {
+        running = false;
+      }
+    };
+    scan();
+    const id = setInterval(scan, SCAN_MS);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [folder, patientsReady]);
+
+  // 환자를 새로 등록하면 못 찾았던 줄을 다시 맞춰 본다.
+  useEffect(() => {
+    setItems((xs) =>
+      xs.map((x) => (x.status === "ready" && !x.patientId && x.regNo
+        ? { ...x, ...matchPatient(patients, x.regNo) }
+        : x)),
+    );
+  }, [patientQuery.data]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 장비 목록·내 기본 장비가 늦게 오면 그 전에 올라온 줄의 빈 장비를 채운다.
+  useEffect(() => {
+    if (!defaultInstrument) return;
+    setItems((xs) => xs.map((x) => (x.instrumentId ? x : { ...x, instrumentId: defaultInstrument })));
+  }, [defaultInstrument]);
+
+  async function connect() {
+    try {
+      const handle = await pickFolder();
+      setFolder({ handle, granted: true });
+    } catch {
+      // 선택 창을 닫았다
+    }
+  }
+
+  async function regrant() {
+    if (folder && (await requestFolderPermission(folder.handle))) setFolder({ ...folder, granted: true });
+  }
+
+  async function disconnect() {
+    await forgetFolder();
+    setFolder(null);
+    setLastScan(null);
+  }
+
+  async function confirm(x: Item) {
+    update(x.key, { status: "saving" });
+    try {
+      if (!x.dupWarned) {
+        const detail = await getPatientDetail(x.patientId);
+        const dup = (detail?.measurement ?? []).some(
+          (m: { date: string }) => String(m.date).slice(0, 10) === x.date,
+        );
+        if (dup) {
+          update(x.key, { status: "ready", dupWarned: true });
+          return;
+        }
+      }
+      await registerMeasurement({
+        patient_id: x.patientId,
+        date: x.date,
+        instrument_id: x.instrumentId,
+        od: Number(x.od),
+        os: Number(x.os),
+      });
+      if (x.fromFolder) await markDone(x.key);
+      remove(x.key);
+      queryClient.invalidateQueries({ queryKey: ["patient", x.patientId] });
+    } catch (e) {
+      console.error(e);
+      update(x.key, { status: "ready", error: t("저장하지 못했습니다", "Could not save") });
+    }
+  }
+
+  async function skip(x: Item) {
+    if (x.fromFolder) await markDone(x.key);
+    remove(x.key);
+  }
+
+  function onDrop(files: FileList | null) {
+    for (const f of Array.from(files ?? [])) {
+      if (/\.(jpe?g|png|pdf)$/i.test(f.name)) processFile(f, false);
+    }
+  }
+
+  const rows = items.filter((x) => x.status !== "other");
+  const others = items.filter((x) => x.status === "other");
+  const regOf = (id?: string) => patients.find((p) => p.id === id)?.registration_number;
+
+  return (
+    <Panel
+      $over={dragOver}
+      onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={(e) => { e.preventDefault(); setDragOver(false); onDrop(e.dataTransfer.files); }}
+    >
+      <Head>
+        <strong>{t("안축장 결과 자동 입력", "Axial length auto import")}</strong>
+        <Row>
+          {!supported ? (
+            <Muted>{t("이 브라우저는 폴더 연결을 지원하지 않습니다 (크롬·엣지 사용). 파일을 끌어다 놓아 주세요.",
+              "Folder connection needs Chrome or Edge. Drop files here instead.")}</Muted>
+          ) : folder == null ? (
+            <PrimaryButton onClick={connect}>{t("결과 폴더 연결", "Connect results folder")}</PrimaryButton>
+          ) : !folder.granted ? (
+            <>
+              <Muted>{t(`'${folder.handle.name}' 폴더를 다시 허용해 주세요`, `Allow '${folder.handle.name}' again`)}</Muted>
+              <PrimaryButton onClick={regrant}>{t("다시 허용", "Allow")}</PrimaryButton>
+              <PrimaryNagativeButton onClick={disconnect}>{t("연결 해제", "Disconnect")}</PrimaryNagativeButton>
+            </>
+          ) : (
+            <>
+              <Muted>
+                {t("연결됨", "Connected")}: <b>{folder.handle.name}</b>
+                {lastScan && ` · ${t("마지막 확인", "last checked")} ${lastScan.toLocaleTimeString()}`}
+              </Muted>
+              <PrimaryNagativeButton onClick={disconnect}>{t("연결 해제", "Disconnect")}</PrimaryNagativeButton>
+            </>
+          )}
+          <label>
+            <PickLink>{t("파일 선택", "Choose files")}</PickLink>
+            <input type="file" multiple accept=".jpg,.jpeg,.png,.pdf" hidden
+              onChange={(e) => { onDrop(e.target.files); e.target.value = ""; }} />
+          </label>
+        </Row>
+      </Head>
+
+      {rows.length === 0 ? (
+        <Muted>{t("결과 파일(JPG·PNG·PDF)을 여기에 끌어다 놓아도 됩니다.", "You can also drop result files (JPG, PNG, PDF) here.")}</Muted>
+      ) : (
+        <Table>
+          <thead>
+            <tr>
+              <th>{t("결과지", "Report")}</th>
+              <th>{t("환자", "Patient")}</th>
+              <th>{t("검사일", "Date")}</th>
+              <th>OD</th>
+              <th>OS</th>
+              <th>{t("장비", "Instrument")}</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((x) => {
+              const busy = x.status === "reading" || x.status === "saving";
+              const canSave = x.status === "ready" && !!x.patientId && !!x.date && !!x.instrumentId
+                && validAl(x.od) && validAl(x.os);
+              return (
+                <tr key={x.key}>
+                  <td>
+                    <a href={x.url} target="_blank" rel="noreferrer" title={x.file.name}>
+                      {/\.pdf$/i.test(x.file.name) ? <PdfBadge>PDF</PdfBadge> : <Thumb src={x.url} alt="" />}
+                    </a>
+                    <FileName>{x.file.name}</FileName>
+                  </td>
+                  {x.status === "reading" ? (
+                    <td colSpan={5}><Muted>{t("읽는 중…", "Reading…")}</Muted></td>
+                  ) : x.status === "error" && !x.regNo && !x.od ? (
+                    <td colSpan={5}><Warn>{x.error}</Warn></td>
+                  ) : (
+                    <>
+                      <td>
+                        <select value={x.patientId} disabled={busy}
+                          onChange={(e) => update(x.key, { patientId: e.target.value, dupWarned: false })}>
+                          <option value="">{t("환자 선택", "Select patient")}{x.regNo ? ` (${x.regNo})` : ""}</option>
+                          {patients.map((p) => <option key={p.id} value={p.id}>{p.registration_number}</option>)}
+                        </select>
+                        {/* 고른 환자와 결과지 번호가 다를 수 있으니 읽은 번호를 늘 보인다. */}
+                        <Muted style={{ display: "block", fontSize: 12 }}>
+                          {t("결과지 번호", "Read ID")}: {x.regNo ?? "-"}
+                        </Muted>
+                        {!x.patientId && x.suggestId ? (
+                          <SuggestBtn type="button" disabled={busy}
+                            onClick={() => update(x.key, { patientId: x.suggestId!, dupWarned: false })}>
+                            {t(`비슷한 번호: ${regOf(x.suggestId)} 선택`, `Similar: ${regOf(x.suggestId)} — select`)}
+                          </SuggestBtn>
+                        ) : !x.patientId && (
+                          <Warn>{t("병록번호와 일치하는 환자가 없습니다", "No matching patient")}</Warn>
+                        )}
+                      </td>
+                      <td>
+                        <input type="date" value={x.date} disabled={busy}
+                          onChange={(e) => update(x.key, { date: e.target.value, dupWarned: false })} />
+                      </td>
+                      <td>
+                        <NumIn value={x.od} disabled={busy} $bad={!validAl(x.od)}
+                          onChange={(e) => update(x.key, { od: e.target.value })} />
+                      </td>
+                      <td>
+                        <NumIn value={x.os} disabled={busy} $bad={!validAl(x.os)}
+                          onChange={(e) => update(x.key, { os: e.target.value })} />
+                      </td>
+                      <td>
+                        <select value={x.instrumentId} disabled={busy}
+                          onChange={(e) => update(x.key, { instrumentId: e.target.value })}>
+                          <option value="">{t("장비 선택", "Select")}</option>
+                          {instruments.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+                        </select>
+                      </td>
+                    </>
+                  )}
+                  <td>
+                    <Row>
+                      {x.status !== "reading" && x.status !== "error" && (
+                        <PrimaryButton disabled={!canSave} onClick={() => confirm(x)}>
+                          {x.status === "saving" ? "…" : x.dupWarned ? t("그래도 저장", "Save anyway") : t("확인", "Confirm")}
+                        </PrimaryButton>
+                      )}
+                      <PrimaryNagativeButton disabled={busy} onClick={() => skip(x)}>
+                        {t("건너뛰기", "Skip")}
+                      </PrimaryNagativeButton>
+                    </Row>
+                    {x.dupWarned && <Warn>{t("이 날짜 측정이 이미 있습니다", "A measurement already exists on this date")}</Warn>}
+                    {x.status === "ready" && x.error && <Warn>{x.error}</Warn>}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </Table>
+      )}
+
+      {others.length > 0 && (
+        <details>
+          <summary><Muted>{t(`안축장 결과로 읽히지 않은 파일 ${others.length}개`, `${others.length} file(s) not read as axial length`)}</Muted></summary>
+          {others.map((x) => (
+            <Row key={x.key} style={{ marginTop: 8 }}>
+              <a href={x.url} target="_blank" rel="noreferrer">{x.file.name}</a>
+              <SuggestBtn type="button" onClick={() => update(x.key, { status: "ready" })}>
+                {t("직접 입력", "Enter manually")}
+              </SuggestBtn>
+              <SuggestBtn type="button" onClick={() => remove(x.key)}>{t("숨기기", "Hide")}</SuggestBtn>
+            </Row>
+          ))}
+        </details>
+      )}
+    </Panel>
+  );
+}
+
+const Panel = styled.div<{ $over: boolean }>`
+  border: 1px dashed ${(p) => (p.$over ? "#00B167" : "#d0d0d5")};
+  background: ${(p) => (p.$over ? "#f0faf5" : "white")};
+  border-radius: 16px;
+  padding: 16px 20px;
+  margin-bottom: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+`;
+const Head = styled.div`
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+`;
+const Row = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+`;
+const Muted = styled.span`
+  color: #6e6e73;
+  font-size: 14px;
+`;
+const Warn = styled.div`
+  color: #d93025;
+  font-size: 12px;
+  margin-top: 4px;
+`;
+const SuggestBtn = styled.button`
+  background: none;
+  border: none;
+  padding: 0;
+  margin-top: 4px;
+  color: #00B167;
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+`;
+const PickLink = styled.span`
+  color: #00B167;
+  font-size: 14px;
+  cursor: pointer;
+  text-decoration: underline;
+`;
+const Table = styled.table`
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  th { text-align: left; color: #6e6e73; font-weight: 500; padding: 6px 8px; }
+  td { padding: 8px; border-top: 1px solid #f0f0f0; vertical-align: top; }
+  select, input { padding: 6px 8px; border: 1px solid #e0e0e0; border-radius: 8px; }
+`;
+const NumIn = styled.input.attrs({ inputMode: "decimal" })<{ $bad: boolean }>`
+  width: 72px;
+  border-color: ${(p) => (p.$bad ? "#d93025" : "#e0e0e0")} !important;
+`;
+const Thumb = styled.img`
+  width: 64px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid #e0e0e0;
+`;
+const PdfBadge = styled.span`
+  display: inline-flex;
+  width: 64px;
+  height: 48px;
+  align-items: center;
+  justify-content: center;
+  background: #f5f5f7;
+  border-radius: 6px;
+  font-weight: 700;
+  color: #6e6e73;
+`;
+const FileName = styled.div`
+  font-size: 11px;
+  color: #86868b;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+`;
