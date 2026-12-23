@@ -72,6 +72,14 @@ function matchPatient(patients: Patient[], regNo: string | null): { patientId: s
   return { patientId: "", suggestId: near.length === 1 ? near[0].id : undefined };
 }
 
+// 자동 저장은 이 컴퓨터(브라우저)의 설정 - 폴더 연결도 브라우저마다 따로라서 같은 곳에 둔다.
+const AUTO_KEY = "axial_auto_save";
+function loadAuto() {
+  try { return localStorage.getItem(AUTO_KEY) === "1"; } catch { return false; }
+}
+
+type SavedLog = { key: string; reg: string; date: string; od: string; os: string; at: Date };
+
 function canSave(x: Item) {
   return x.status === "ready" && !!x.patientId && !!x.date && !!x.instrumentId && validAl(x.od) && validAl(x.os);
 }
@@ -108,9 +116,12 @@ export default function AutoImportPanel() {
   const [dragOver, setDragOver] = useState(false);
   /** 신규 환자 등록 창을 연 줄 */
   const [newFor, setNewFor] = useState<Item | null>(null);
+  const [autoSave, setAutoSave] = useState(loadAuto);
+  /** 자동 저장한 것 - 줄이 바로 사라지니 무엇이 들어갔는지 여기서 확인한다. */
+  const [savedLog, setSavedLog] = useState<SavedLog[]>([]);
   const inProgress = useRef(new Set<string>());
-  const latest = useRef({ patients, defaultInstrument, instruments, items });
-  latest.current = { patients, defaultInstrument, instruments, items };
+  const latest = useRef({ patients, defaultInstrument, instruments, items, autoSave });
+  latest.current = { patients, defaultInstrument, instruments, items, autoSave };
   const supported = folderSupported();
 
   const update = (key: string, patch: Partial<Item>) =>
@@ -148,7 +159,7 @@ export default function AutoImportPanel() {
       const profile = findProfile(text);
       const device = instrumentMatcher(text);
       const instrument = device && latest.current.instruments.find((i) => device.test(i.name));
-      update(key, {
+      const ready: Partial<Item> = {
         status: "ready",
         regNo,
         dob: profile.dob ?? "",
@@ -158,7 +169,14 @@ export default function AutoImportPanel() {
         date: report.date ?? item.date,
         od: report.od?.toString() ?? "",
         os: report.os?.toString() ?? "",
-      });
+      };
+      update(key, ready);
+      // 자동 저장: 병록번호가 정확히 한 명과 맞고(추천은 아님) 값이 다 정상일 때만.
+      // 같은 날 측정이 이미 있으면 confirm 이 멈추고 경고를 띄운다(두 번 저장 안 됨).
+      const next = { ...item, ...ready } as Item;
+      if (latest.current.autoSave && canSave(next) && await confirm(next)) {
+        setSavedLog((xs) => [{ key, reg: regNo ?? "", date: next.date, od: next.od, os: next.os, at: new Date() }, ...xs].slice(0, 10));
+      }
     } catch (e) {
       console.error(e);
       update(key, { status: "error", error: t("파일을 읽지 못했습니다", "Could not read the file") });
@@ -233,7 +251,8 @@ export default function AutoImportPanel() {
     setLastScan(null);
   }
 
-  async function confirm(x: Item) {
+  /** 저장했으면 true */
+  async function confirm(x: Item): Promise<boolean> {
     update(x.key, { status: "saving" });
     try {
       if (!x.dupWarned) {
@@ -243,7 +262,7 @@ export default function AutoImportPanel() {
         );
         if (dup) {
           update(x.key, { status: "ready", dupWarned: true });
-          return;
+          return false;
         }
       }
       await registerMeasurement({
@@ -256,10 +275,17 @@ export default function AutoImportPanel() {
       if (x.fromFolder) await markDone(x.key);
       remove(x.key);
       queryClient.invalidateQueries({ queryKey: ["patient", x.patientId] });
+      return true;
     } catch (e) {
       console.error(e);
       update(x.key, { status: "ready", error: t("저장하지 못했습니다", "Could not save") });
+      return false;
     }
+  }
+
+  function toggleAuto(on: boolean) {
+    setAutoSave(on);
+    try { localStorage.setItem(AUTO_KEY, on ? "1" : "0"); } catch { /* 저장 못 해도 이번 화면에선 켜짐 */ }
   }
 
   // 새 환자 등록 직후: 방금 만든 환자를 골라 두고, 값이 다 맞으면 바로 저장까지 한다.
@@ -334,6 +360,11 @@ export default function AutoImportPanel() {
               <GhostButton onClick={disconnect}>{t("연결 해제", "Disconnect")}</GhostButton>
             </>
           )}
+          <AutoLabel title={t("병록번호가 정확히 맞는 기존 환자는 확인 없이 바로 저장합니다. 번호가 애매하거나 값이 이상하면 지금처럼 확인을 기다립니다.",
+            "Saves without confirmation when the registration # matches exactly one patient and values look valid.")}>
+            <input type="checkbox" checked={autoSave} onChange={(e) => toggleAuto(e.target.checked)} />
+            {t("자동 저장", "Auto-save")}
+          </AutoLabel>
           <label>
             <PickLink>{t("파일 선택", "Choose files")}</PickLink>
             <input type="file" multiple accept=".jpg,.jpeg,.png,.pdf" hidden
@@ -341,6 +372,16 @@ export default function AutoImportPanel() {
           </label>
         </Row>
       </Head>
+
+      {savedLog.length > 0 && (
+        <SavedList>
+          {savedLog.map((l) => (
+            <li key={l.key + l.at.getTime()}>
+              {t("자동 저장", "Auto-saved")} {l.at.toLocaleTimeString()} · {l.reg} · {l.date} · OD {l.od} / OS {l.os}
+            </li>
+          ))}
+        </SavedList>
+      )}
 
       {rows.length === 0 ? (
         <Muted>{t("결과 파일(JPG·PNG·PDF)을 여기에 끌어다 놓아도 됩니다.", "You can also drop result files (JPG, PNG, PDF) here.")}</Muted>
@@ -610,6 +651,25 @@ const SuggestBtn = styled.button`
   font-size: 12px;
   text-decoration: underline;
   cursor: pointer;
+`;
+const AutoLabel = styled.label`
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: #1d1d1f;
+  cursor: pointer;
+  input { width: 18px; height: 18px; accent-color: #00B167; }
+`;
+const SavedList = styled.ul`
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  list-style: none;
+  background: #f0faf5;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #1d1d1f;
+  li + li { margin-top: 2px; }
 `;
 const PickLink = styled.span`
   color: #00B167;
