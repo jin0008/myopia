@@ -21,6 +21,9 @@ const AL_RANGE = [15, 40] as const; // 백엔드 measurement 검증과 같다
 const TOKEN =
   /(\bAL\b|\bAxial\s*Length\b|안축장)|\b(ACD|AQD|LT|WTW|CCT|K1|K2|SD|SNR|SE|TK1|TK2|CW)\b|(\b[O0]D\b|\bRight\b|우안)|(\b[O0]S\b|\bLeft\b|좌안)|(\bR\b)|(\bL\b)|((?<![\d.,/-])\d{2}[.,]\d{1,3}(?!\d|[.,/-]\d))/gi;
 const HAS_AL = /\bAL\b|\bAxial\s*Length\b|안축장/i;
+// 라벨 아래 줄의 값(Topcon MYAH 한글판: "AL (mm) | AL (mm)" 다음 줄에 "24.10 mm (0.01) | 24.30 mm (0.02)").
+// 아래 줄은 "mm" 가 붙은 숫자만 받는다 - 그래프 눈금(26.00) 같은 데 끌려가지 않게.
+const MM_VALUE = /(?<![\d.,/-])(\d{2}[.,]\d{1,3})\s*mm\b/gi;
 
 export function parseAxialReport(text: string): AxialReport | null {
   const lines = text.split(/\r?\n/);
@@ -30,10 +33,23 @@ export function parseAxialReport(text: string): AxialReport | null {
   let os: number | null = null;
   // "Right eye OD" 같은 구역 머리말이 정한 눈. "OD right  OS left" 처럼 둘 다면 칸 순서로.
   let sectionEye: "od" | "os" | null = null;
+  // 바로 앞 줄이 값 없는 안축장 라벨 줄이었나
+  let labelAbove = false;
 
   for (const line of lines) {
+    if (!line.trim()) continue; // OCR 은 구역 사이에 빈 줄을 넣는다 - 라벨과 값 사이여도 이어 본다
     const tokens = [...line.matchAll(TOKEN)];
     if (!HAS_AL.test(line)) {
+      if (labelAbove) {
+        // 칸 순서대로 우안·좌안(결과지는 왼쪽 칸이 우안)
+        for (const m of line.matchAll(MM_VALUE)) {
+          const v = Number(m[1].replace(",", "."));
+          if (v < AL_RANGE[0] || v > AL_RANGE[1]) continue;
+          if (od == null) od = v;
+          else if (os == null) os = v;
+        }
+        labelAbove = false;
+      }
       // 홑글자 R·L(5·6)은 머리말로 치지 않는다.
       const eyes = new Set(tokens.flatMap((t) => (t[3] ? ["od"] : t[4] ? ["os"] : [])));
       if (eyes.size === 1) sectionEye = [...eyes][0] as "od" | "os";
@@ -56,6 +72,8 @@ export function parseAxialReport(text: string): AxialReport | null {
         pending = null;
       }
     }
+    // 숫자가 하나도 없는 라벨 줄일 때만(값이 이미 찬 눈으로 가서 버려진 경우는 아니다)
+    labelAbove = !tokens.some((t) => t[7]);
   }
   if (od == null && os == null) return null;
   return { regNo: findRegNo(text), date: findDate(lines), od, os };
@@ -73,7 +91,8 @@ function findRegNo(text: string): string | null {
 }
 
 function findDate(lines: string[]): string | null {
-  const usable = lines.filter((l) => !/birth|\bDOB\b|생년/i.test(l));
+  // MYAH 는 생년월일 뒤에만 "(yyyy/mm/dd)" 를 붙인다 - OCR 이 한글 "생년월일" 을 못 읽어도 거른다.
+  const usable = lines.filter((l) => !/birth|\bDOB\b|생년|yyyy/i.test(l));
   const labeled = usable.filter((l) => /exam|measure|date|검사|측정/i.test(l));
   for (const line of [...labeled, ...usable]) {
     const ymd = line.match(/(20\d{2})[-./](\d{1,2})[-./](\d{1,2})/);
@@ -107,4 +126,34 @@ const OCR_FOLD: Record<string, string> = { O: "0", Q: "0", D: "0", I: "1", L: "1
 /** 추천용 느슨한 비교 값. */
 export function foldRegNo(s: string): string {
   return normalizeRegNo(s).replace(/[OQDILSBZ]/g, (c) => OCR_FOLD[c]).replace(/^0+(?=.)/, "");
+}
+
+/** 추천 후보 값들. 번호 칸 왼쪽 테두리를 OCR 이 "1" 로 읽기도 해서(MYAH: 00012345 → 100012345)
+ * 앞 글자 1·I·L 을 뗀 값도 함께 본다. */
+export function foldCandidates(s: string): string[] {
+  // 매칭 쪽은 앞 값으로 아무도 없을 때만 뒤 값을 쓴다(진짜 1 로 시작하는 번호가 다른 환자와 겹치지 않게).
+  const t = s.trim();
+  return /^[1IL]/i.test(t) && t.length > 1 ? [foldRegNo(t), foldRegNo(t.slice(1))] : [foldRegNo(t)];
+}
+
+/** 파일 이름 앞의 번호(MYAH: "00012345_Hong_Gil dong_..._CORNEAL_MAP_Page_0.Jpeg"). 숫자가 없으면 null. */
+export function regNoFromFileName(name: string): string | null {
+  const m = name.match(/^([A-Za-z0-9-]{3,20})_/);
+  return m && /\d/.test(m[1]) ? m[1] : null;
+}
+
+/** 쓸 병록번호. 파일 이름 번호가 OCR 번호와 (혼동 글자·테두리 1 까지 봐서) 맞으면 파일 이름 쪽을 믿는다.
+ * 파일 이름만으로는 고르지 않는다 - 다른 장비의 "20261223_..." 같은 날짜를 번호로 볼 수 있어서. */
+export function pickRegNo(ocr: string | null, fileName: string): string | null {
+  const f = regNoFromFileName(fileName);
+  return f && ocr && foldCandidates(ocr).includes(foldRegNo(f)) ? f : ocr;
+}
+
+// 결과지 글자 → 장비 목록 이름. 알아보면 그 장비를 고르고, 모르면 계정 기본 장비 그대로.
+// ponytail: 실제 결과지로 확인한 장비만 넣는다. 새 장비 샘플이 오면 한 줄씩 추가.
+const DEVICES: [text: RegExp, name: RegExp][] = [[/MYAH/i, /myah/i]] // OCR 이 TOPCONMYAH 처럼 붙여 읽기도 한다;
+
+/** 결과지 텍스트에서 알아본 장비의 이름 규칙. 모르면 null. */
+export function instrumentMatcher(text: string): RegExp | null {
+  return DEVICES.find(([t]) => t.test(text))?.[1] ?? null;
 }
