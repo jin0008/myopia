@@ -72,6 +72,10 @@ function matchPatient(patients: Patient[], regNo: string | null): { patientId: s
   return { patientId: "", suggestId: near.length === 1 ? near[0].id : undefined };
 }
 
+function canSave(x: Item) {
+  return x.status === "ready" && !!x.patientId && !!x.date && !!x.instrumentId && validAl(x.od) && validAl(x.os);
+}
+
 function validAl(s: string) {
   const v = Number(s);
   return s.trim() !== "" && v >= 15 && v <= 40;
@@ -258,6 +262,21 @@ export default function AutoImportPanel() {
     }
   }
 
+  // 새 환자 등록 직후: 방금 만든 환자를 골라 두고, 값이 다 맞으면 바로 저장까지 한다.
+  async function onPatientCreated(key: string, reg: string) {
+    const list: Patient[] = await queryClient.fetchQuery({
+      queryKey: ["patient", "created_at", "desc"],
+      queryFn: () => getPatients("created_at", "desc"),
+      staleTime: 0,
+    });
+    const p = list.find((q) => normalizeRegNo(q.registration_number) === normalizeRegNo(reg));
+    const cur = items.find((i) => i.key === key);
+    if (!cur) return;
+    const next = { ...cur, regNo: reg, patientId: p?.id ?? "", dupWarned: false };
+    update(key, { regNo: reg, patientId: next.patientId, dupWarned: false });
+    if (canSave(next)) await confirm(next);
+  }
+
   async function skip(x: Item) {
     if (x.fromFolder) await markDone(x.key);
     remove(x.key);
@@ -329,8 +348,6 @@ export default function AutoImportPanel() {
           <tbody>
             {rows.map((x) => {
               const busy = x.status === "reading" || x.status === "saving";
-              const canSave = x.status === "ready" && !!x.patientId && !!x.date && !!x.instrumentId
-                && validAl(x.od) && validAl(x.os);
               return (
                 <tr key={x.key}>
                   <td>
@@ -393,7 +410,7 @@ export default function AutoImportPanel() {
                   <td>
                     <Actions>
                       {x.status !== "reading" && x.status !== "error" && (
-                        <SmallButton disabled={!canSave} onClick={() => confirm(x)}>
+                        <SmallButton disabled={!canSave(x)} onClick={() => confirm(x)}>
                           {x.status === "saving" ? "…" : x.dupWarned ? t("그래도 저장", "Save anyway") : t("확인", "Confirm")}
                         </SmallButton>
                       )}
@@ -415,8 +432,8 @@ export default function AutoImportPanel() {
         <NewPatientDialog
           item={newFor}
           onClose={() => setNewFor(null)}
-          // 등록한 번호로 줄의 번호를 맞춰 두면, 환자 목록이 새로 올 때 위 매칭 효과가 그 환자를 고른다.
-          onCreated={(reg) => { update(newFor.key, { regNo: reg }); setNewFor(null); }}
+          saveAfter={canSave({ ...newFor, patientId: "-" })}
+          onCreated={async (reg) => { const key = newFor.key; setNewFor(null); await onPatientCreated(key, reg); }}
         />
       )}
 
@@ -440,15 +457,16 @@ export default function AutoImportPanel() {
 
 // 결과지에서 읽은 병록번호·생년월일·성별을 채운 등록 창. 직원이 보고 고친 뒤 등록한다
 // (생년월일이 틀리면 백분위가 다 틀어지므로 자동으로 만들지 않는다).
-function NewPatientDialog({ item, onClose, onCreated }: {
+function NewPatientDialog({ item, saveAfter, onClose, onCreated }: {
   item: Item;
+  /** 줄의 검사일·안축장·장비가 다 맞아 등록 뒤 바로 저장할 수 있나 */
+  saveAfter: boolean;
   onClose: () => void;
-  onCreated: (registrationNumber: string) => void;
+  onCreated: (registrationNumber: string) => Promise<void>;
 }) {
   const { user } = useContext(UserContext);
   const { language } = useLanguage();
   const t = (ko: string, en: string) => (language === "ko" ? ko : en);
-  const queryClient = useQueryClient();
   const ethnicityQuery = useQuery({ queryKey: ["ethnicity"], queryFn: getEthnicityList, staleTime: Infinity });
   const ethnicities: { id: string; name: string }[] = ethnicityQuery.data ?? [];
   const [reg, setReg] = useState(item.regNo ?? "");
@@ -470,8 +488,7 @@ function NewPatientDialog({ item, onClose, onCreated }: {
       await registerPatient({
         registration_number: reg.trim(), date_of_birth: dob, ethnicity_id: ethnicityId, sex: sex || undefined,
       });
-      onCreated(reg.trim());
-      await queryClient.invalidateQueries({ queryKey: ["patient"] });
+      await onCreated(reg.trim());
     } catch (e) {
       const code = (e as { code?: number }).code;
       // 같은 병원 같은 번호는 DB 유니크에 걸려 400 으로 온다(입력칸은 위에서 이미 확인).
@@ -510,7 +527,7 @@ function NewPatientDialog({ item, onClose, onCreated }: {
       </DialogContent>
       <DialogActions>
         <GhostButton onClick={onClose} disabled={saving}>{t("취소", "Cancel")}</GhostButton>
-        <SmallButton onClick={submit} disabled={saving}>{saving ? "…" : t("등록", "Register")}</SmallButton>
+        <SmallButton onClick={submit} disabled={saving}>{saving ? "…" : saveAfter ? t("등록하고 저장", "Register & save") : t("등록", "Register")}</SmallButton>
       </DialogActions>
     </Dialog>
   );
