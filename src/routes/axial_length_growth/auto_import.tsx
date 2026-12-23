@@ -10,7 +10,7 @@ import { getInstrumentList } from "../../api/static";
 import { registerMeasurement } from "../../api/measurement";
 import { PrimaryButton } from "../../components/button";
 import { useLanguage } from "../../lib/language_context";
-import { foldCandidates, foldRegNo, normalizeRegNo, parseAxialReport } from "../../lib/axial_import/parse";
+import { foldCandidates, foldRegNo, normalizeRegNo, parseAxialReport, pickRegNo } from "../../lib/axial_import/parse";
 import {
   fileKey,
   folderSupported,
@@ -130,10 +130,11 @@ export default function AutoImportPanel() {
         update(key, { status: "other" });
         return;
       }
+      const regNo = pickRegNo(report.regNo, file.name);
       update(key, {
         status: "ready",
-        regNo: report.regNo,
-        ...matchPatient(latest.current.patients, report.regNo),
+        regNo,
+        ...matchPatient(latest.current.patients, regNo),
         date: report.date ?? item.date,
         od: report.od?.toString() ?? "",
         os: report.os?.toString() ?? "",

@@ -1,7 +1,7 @@
 // 실행: node scripts/axial_parse.test.ts  (Node 23.6+ 는 TS 타입을 그냥 벗겨 실행한다)
 // 결과지 텍스트는 공개된 장비 출력물 형식을 흉내 낸 것. 실제 샘플이 오면 여기에 추가한다.
 import assert from "node:assert/strict";
-import { foldCandidates, foldRegNo, normalizeRegNo, parseAxialReport } from "../src/lib/axial_import/parse.ts";
+import { foldCandidates, foldRegNo, normalizeRegNo, parseAxialReport, pickRegNo } from "../src/lib/axial_import/parse.ts";
 
 const cases: [string, string, ReturnType<typeof parseAxialReport>][] = [
   [
@@ -146,5 +146,14 @@ Be" 100%__ —
 RX T 5% _— am _— _— os 100% +
 E 2500 8% 9% om XE
 5 Y 7 88% = % .`), null);
+
+// MYAH 파일 이름의 번호가 OCR 번호(테두리 1 붙음)와 맞으면 파일 이름 번호를 쓴다 → 자동 선택 가능.
+const MYAH_FILE = "00012345_Hong_Gil dong____01_01_2018_우안_좌안___03_11_2024__10_00___CORNEAL_MAP_Page_0.Jpeg";
+assert.equal(pickRegNo("100012345", MYAH_FILE), "00012345");
+assert.equal(pickRegNo("00012345", MYAH_FILE), "00012345");
+// 서로 다르면 OCR 그대로, OCR 이 없으면 파일 이름만으로 고르지 않는다.
+assert.equal(pickRegNo("5551234", MYAH_FILE), "5551234");
+assert.equal(pickRegNo(null, MYAH_FILE), null);
+assert.equal(pickRegNo("20261223", "IMG_0001.jpg"), "20261223");
 
 console.log("axial_parse: ok");

@@ -133,3 +133,16 @@ export function foldCandidates(s: string): string[] {
   const t = s.trim();
   return /^[1IL]/i.test(t) && t.length > 1 ? [foldRegNo(t), foldRegNo(t.slice(1))] : [foldRegNo(t)];
 }
+
+/** 파일 이름 앞의 번호(MYAH: "00012345_Hong_Gil dong_..._CORNEAL_MAP_Page_0.Jpeg"). 숫자가 없으면 null. */
+export function regNoFromFileName(name: string): string | null {
+  const m = name.match(/^([A-Za-z0-9-]{3,20})_/);
+  return m && /\d/.test(m[1]) ? m[1] : null;
+}
+
+/** 쓸 병록번호. 파일 이름 번호가 OCR 번호와 (혼동 글자·테두리 1 까지 봐서) 맞으면 파일 이름 쪽을 믿는다.
+ * 파일 이름만으로는 고르지 않는다 - 다른 장비의 "20261223_..." 같은 날짜를 번호로 볼 수 있어서. */
+export function pickRegNo(ocr: string | null, fileName: string): string | null {
+  const f = regNoFromFileName(fileName);
+  return f && ocr && foldCandidates(ocr).includes(foldRegNo(f)) ? f : ocr;
+}
