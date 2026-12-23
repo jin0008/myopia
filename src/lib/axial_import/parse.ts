@@ -81,8 +81,9 @@ export function parseAxialReport(text: string): AxialReport | null {
 
 function findRegNo(text: string): string | null {
   const strong =
-    /(?:\bPatient\s*ID\b|\bPID\b|환자\s*번호|등록\s*번호|병록\s*번호|차트\s*번호)\s*[:#]?\s*([A-Za-z0-9][A-Za-z0-9-]{0,19})/i;
-  const weak = /\bID\b\s*[:#]?\s*([A-Za-z0-9][A-Za-z0-9-]{0,19})/i;
+    /(?:\bPatient\s*ID\b|\bPID\b|환자\s*번호|등록\s*번호|병록\s*번호|차트\s*번호)\s*[:#]?\s*[[(|]?\s*([A-Za-z0-9][A-Za-z0-9-]{0,19})/i;
+  // 번호 칸 테두리를 OCR 이 "[" "|" "(" 로 읽기도 한다(MYAH: "ID [00012345") - 건너뛴다.
+  const weak = /\bID\b\s*[:#]?\s*[[(|]?\s*([A-Za-z0-9][A-Za-z0-9-]{0,19})/i;
   for (const re of [strong, weak]) {
     const m = text.match(re);
     if (m && /\d/.test(m[1])) return m[1];

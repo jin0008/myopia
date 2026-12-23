@@ -184,4 +184,9 @@ assert.deepEqual(findProfile("ID 7\nExam date: 2026-12-20\nAL: 24.00 mm"), { dob
 assert.equal(findProfile("Exam 2026-12-07 M\nAL: 24.00 mm\nID 7").sex, null);
 assert.equal(findProfile("ID 12345 F\nAL: 24.00 mm").sex, "female");
 
+// 번호 칸 테두리가 "[" 로 읽혀도 번호를 찾고, 그 윗줄 끝 성별도 읽는다(MYAH 실제 OCR 모양).
+const MYAH_BRACKET = "=a |Hong Gil dong [EE] M\nERE ID [00012345 AA [2026/12/23 10:30:00 ]\nAEay [2018/01/01 (yyyy/mm/dd)\nAL (mm) | AL (mm) |\n23.55mm (0.01) ool 23.80mm (0.02)";
+assert.deepEqual(parseAxialReport(MYAH_BRACKET), { regNo: "00012345", date: "2026-12-23", od: 23.55, os: 23.8 });
+assert.deepEqual(findProfile(MYAH_BRACKET), { dob: "2018-01-01", sex: "male" });
+
 console.log("axial_parse: ok");
