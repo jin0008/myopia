@@ -21,6 +21,9 @@ const AL_RANGE = [15, 40] as const; // 백엔드 measurement 검증과 같다
 const TOKEN =
   /(\bAL\b|\bAxial\s*Length\b|안축장)|\b(ACD|AQD|LT|WTW|CCT|K1|K2|SD|SNR|SE|TK1|TK2|CW)\b|(\b[O0]D\b|\bRight\b|우안)|(\b[O0]S\b|\bLeft\b|좌안)|(\bR\b)|(\bL\b)|((?<![\d.,/-])\d{2}[.,]\d{1,3}(?!\d|[.,/-]\d))/gi;
 const HAS_AL = /\bAL\b|\bAxial\s*Length\b|안축장/i;
+// 라벨 아래 줄의 값(Topcon MYAH 한글판: "AL (mm) | AL (mm)" 다음 줄에 "24.10 mm (0.01) | 24.30 mm (0.02)").
+// 아래 줄은 "mm" 가 붙은 숫자만 받는다 - 그래프 눈금(26.00) 같은 데 끌려가지 않게.
+const MM_VALUE = /(?<![\d.,/-])(\d{2}[.,]\d{1,3})\s*mm\b/gi;
 
 export function parseAxialReport(text: string): AxialReport | null {
   const lines = text.split(/\r?\n/);
@@ -30,10 +33,22 @@ export function parseAxialReport(text: string): AxialReport | null {
   let os: number | null = null;
   // "Right eye OD" 같은 구역 머리말이 정한 눈. "OD right  OS left" 처럼 둘 다면 칸 순서로.
   let sectionEye: "od" | "os" | null = null;
+  // 바로 앞 줄이 값 없는 안축장 라벨 줄이었나
+  let labelAbove = false;
 
   for (const line of lines) {
     const tokens = [...line.matchAll(TOKEN)];
     if (!HAS_AL.test(line)) {
+      if (labelAbove) {
+        // 칸 순서대로 우안·좌안(결과지는 왼쪽 칸이 우안)
+        for (const m of line.matchAll(MM_VALUE)) {
+          const v = Number(m[1].replace(",", "."));
+          if (v < AL_RANGE[0] || v > AL_RANGE[1]) continue;
+          if (od == null) od = v;
+          else if (os == null) os = v;
+        }
+        labelAbove = false;
+      }
       // 홑글자 R·L(5·6)은 머리말로 치지 않는다.
       const eyes = new Set(tokens.flatMap((t) => (t[3] ? ["od"] : t[4] ? ["os"] : [])));
       if (eyes.size === 1) sectionEye = [...eyes][0] as "od" | "os";
@@ -42,6 +57,7 @@ export function parseAxialReport(text: string): AxialReport | null {
     }
     let active = false;
     let pending: "od" | "os" | null = null;
+    const before = [od, os].join();
     for (const t of tokens) {
       if (t[1]) active = true;
       else if (t[2]) active = false;
@@ -56,6 +72,7 @@ export function parseAxialReport(text: string): AxialReport | null {
         pending = null;
       }
     }
+    labelAbove = [od, os].join() === before;
   }
   if (od == null && os == null) return null;
   return { regNo: findRegNo(text), date: findDate(lines), od, os };
@@ -73,7 +90,8 @@ function findRegNo(text: string): string | null {
 }
 
 function findDate(lines: string[]): string | null {
-  const usable = lines.filter((l) => !/birth|\bDOB\b|생년/i.test(l));
+    // MYAH 는 생년월일 뒤에만 "(yyyy/mm/dd)" 를 붙인다 - OCR 이 한글 "생년월일" 을 못 읽어도 거른다.
+  const usable = lines.filter((l) => !/birth|\bDOB\b|생년|yyyy/i.test(l));
   const labeled = usable.filter((l) => /exam|measure|date|검사|측정/i.test(l));
   for (const line of [...labeled, ...usable]) {
     const ymd = line.match(/(20\d{2})[-./](\d{1,2})[-./](\d{1,2})/);
@@ -107,4 +125,11 @@ const OCR_FOLD: Record<string, string> = { O: "0", Q: "0", D: "0", I: "1", L: "1
 /** 추천용 느슨한 비교 값. */
 export function foldRegNo(s: string): string {
   return normalizeRegNo(s).replace(/[OQDILSBZ]/g, (c) => OCR_FOLD[c]).replace(/^0+(?=.)/, "");
+}
+
+/** 추천 후보 값들. 번호 칸 왼쪽 테두리를 OCR 이 "1" 로 읽기도 해서(MYAH: 00012345 → 100012345)
+ * 앞 글자 1·I·L 을 뗀 값도 함께 본다. */
+export function foldCandidates(s: string): string[] {
+  const t = s.trim();
+  return /^[1IL]/i.test(t) && t.length > 1 ? [foldRegNo(t), foldRegNo(t.slice(1))] : [foldRegNo(t)];
 }

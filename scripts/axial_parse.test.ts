@@ -1,7 +1,7 @@
 // 실행: node scripts/axial_parse.test.ts  (Node 23.6+ 는 TS 타입을 그냥 벗겨 실행한다)
 // 결과지 텍스트는 공개된 장비 출력물 형식을 흉내 낸 것. 실제 샘플이 오면 여기에 추가한다.
 import assert from "node:assert/strict";
-import { foldRegNo, normalizeRegNo, parseAxialReport } from "../src/lib/axial_import/parse.ts";
+import { foldCandidates, foldRegNo, normalizeRegNo, parseAxialReport } from "../src/lib/axial_import/parse.ts";
 
 const cases: [string, string, ReturnType<typeof parseAxialReport>][] = [
   [
@@ -103,5 +103,48 @@ assert.deepEqual(parseAxialReport("ID 1\nRight eye OD\nAL: 23.51 mm\nLeft eye OS
 assert.deepEqual(parseAxialReport("ID 1\nR AL 23.51 mm  L AL 23.62 mm"), {
   regNo: "1", date: null, od: 23.51, os: 23.62,
 });
+
+// 실제 Topcon MYAH(한글판) 결과지를 tesseract(eng)로 읽은 텍스트의 모양. 환자 정보와 측정값은 가짜로 바꾸고
+// 필요한 줄만 남겼다. 안축장은 "AL (mm) | AL (mm)" 라벨 아래 줄에 있고, 한글 라벨은 깨져 읽히며,
+// 번호 칸 테두리가 "1" 로 읽혀 100012345 가 된다. 그림 속 "(AL" 조각처럼 값 없는 AL 줄도 섞인다.
+const MYAH_MAP = String.raw`£2 TOPCON Ran
+A MYAH TOPCONMYAH ye FdUuiz
+BRE Hong Gil dong [CE] M !
+Ext ID 100012345 HA 12024/03/11 10:00:00 hl
+Aaa [2018/01/01 (yyyy/mm/dd)
+Te (AL \
+7150 | PAL
+w Yi | :
+D Absolute - Axial D Absolute - Axial
+42.00 @ 170° 4400 @80° | -2.00Dax170° 41.50 @2° 4350 @92° |  -2.00Dax2°
+=F 12.00 mm | 3 | 12.00 mm
+Photopic pupil diameter | 3.50 mm | Photopic pupil diameter | 3.70 mm |
+| ot Zo]
+AL (mm) | AL (mm)
+24.10 mm (0.01) | L 24.30 mm (0.02) |
+MYAH - KR V1.0.22 SN: 100000000 2024/03/12 10:05:00 i`;
+assert.deepEqual(parseAxialReport(MYAH_MAP), { regNo: "100012345", date: "2024-03-11", od: 24.1, os: 24.3 });
+assert.ok(foldCandidates("100012345").includes(foldRegNo("00012345")), "테두리 1 은 추천으로 맞는다");
+assert.equal(normalizeRegNo("100012345") === normalizeRegNo("00012345"), false, "자동 선택은 하지 않는다");
+// 같은 폴더의 MYAH 다른 장(수차 지도)과 장비 화면 캡처(RX/AL 글자 + 그래프 눈금 26.00)는 건너뛴다.
+assert.equal(parseAxialReport(String.raw`TOPCON MYAH po fg" 59M ioI5E
+EHR ID 00012345 HA 2024/03/11 10:00:00
+3 eH 7.0 mm 53 4 7.0 mm
+RMS = 2.00 ym RMS = 1.90 ym
+-2.00 D ax 170° RMS = 0.30 um -1.80D ax 179° RMS = 0.50 ym`), null);
+assert.equal(parseAxialReport(String.raw`Ql <Q | |~* RX/AL Trends | _ XX
+fot (ID: 00012345) Hong Gil dong 2018/01/01 [L+0] [years]: 8y 3m] | =}ok
+COMP [J 1
+pot ater a7 zo
+© 29.00
+- 28.00 : Le
+E == Sd
+27.00 Ea a
+RX/AL i i
+26.00 - 100% a | CL —
+Be" 100%__ —
+RX T 5% _— am _— _— os 100% +
+E 2500 8% 9% om XE
+5 Y 7 88% = % .`), null);
 
 console.log("axial_parse: ok");

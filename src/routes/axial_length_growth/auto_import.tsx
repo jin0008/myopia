@@ -10,7 +10,7 @@ import { getInstrumentList } from "../../api/static";
 import { registerMeasurement } from "../../api/measurement";
 import { PrimaryButton } from "../../components/button";
 import { useLanguage } from "../../lib/language_context";
-import { foldRegNo, normalizeRegNo, parseAxialReport } from "../../lib/axial_import/parse";
+import { foldCandidates, foldRegNo, normalizeRegNo, parseAxialReport } from "../../lib/axial_import/parse";
 import {
   fileKey,
   folderSupported,
@@ -60,8 +60,8 @@ function matchPatient(patients: Patient[], regNo: string | null): { patientId: s
   const exact = patients.filter((p) => normalizeRegNo(p.registration_number) === n);
   if (exact.length === 1) return { patientId: exact[0].id };
   if (exact.length > 1) return { patientId: "" };
-  const f = foldRegNo(regNo);
-  const near = patients.filter((p) => foldRegNo(p.registration_number) === f);
+  const fs = foldCandidates(regNo);
+  const near = patients.filter((p) => fs.includes(foldRegNo(p.registration_number)));
   return { patientId: "", suggestId: near.length === 1 ? near[0].id : undefined };
 }
 
