@@ -146,3 +146,12 @@ export function pickRegNo(ocr: string | null, fileName: string): string | null {
   const f = regNoFromFileName(fileName);
   return f && ocr && foldCandidates(ocr).includes(foldRegNo(f)) ? f : ocr;
 }
+
+// 결과지 글자 → 장비 목록 이름. 알아보면 그 장비를 고르고, 모르면 계정 기본 장비 그대로.
+// ponytail: 실제 결과지로 확인한 장비만 넣는다. 새 장비 샘플이 오면 한 줄씩 추가.
+const DEVICES: [text: RegExp, name: RegExp][] = [[/\bMYAH\b/i, /myah/i]];
+
+/** 결과지 텍스트에서 알아본 장비의 이름 규칙. 모르면 null. */
+export function instrumentMatcher(text: string): RegExp | null {
+  return DEVICES.find(([t]) => t.test(text))?.[1] ?? null;
+}

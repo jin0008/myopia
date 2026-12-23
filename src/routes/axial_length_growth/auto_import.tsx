@@ -10,7 +10,7 @@ import { getInstrumentList } from "../../api/static";
 import { registerMeasurement } from "../../api/measurement";
 import { PrimaryButton } from "../../components/button";
 import { useLanguage } from "../../lib/language_context";
-import { foldCandidates, foldRegNo, normalizeRegNo, parseAxialReport, pickRegNo } from "../../lib/axial_import/parse";
+import { foldCandidates, foldRegNo, instrumentMatcher, normalizeRegNo, parseAxialReport, pickRegNo } from "../../lib/axial_import/parse";
 import {
   fileKey,
   folderSupported,
@@ -96,8 +96,8 @@ export default function AutoImportPanel() {
   const [lastScan, setLastScan] = useState<Date | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const inProgress = useRef(new Set<string>());
-  const latest = useRef({ patients, defaultInstrument });
-  latest.current = { patients, defaultInstrument };
+  const latest = useRef({ patients, defaultInstrument, instruments });
+  latest.current = { patients, defaultInstrument, instruments };
   const supported = folderSupported();
 
   const update = (key: string, patch: Partial<Item>) =>
@@ -122,7 +122,8 @@ export default function AutoImportPanel() {
     setItems((xs) => [...xs, item]);
     try {
       const { extractText } = await import("../../lib/axial_import/extract");
-      const report = parseAxialReport(await extractText(file));
+      const text = await extractText(file);
+      const report = parseAxialReport(text);
       if (report == null) {
         // 같은 폴더에 다른 검사 결과도 떨어진다. 다시 OCR 하지 않게 끝낸 것으로 기억하되,
         // 안축장인데 못 읽은 것일 수 있으니 접힌 묶음에 남겨 직접 입력할 수 있게 한다.
@@ -131,9 +132,12 @@ export default function AutoImportPanel() {
         return;
       }
       const regNo = pickRegNo(report.regNo, file.name);
+      const device = instrumentMatcher(text);
+      const instrument = device && latest.current.instruments.find((i) => device.test(i.name));
       update(key, {
         status: "ready",
         regNo,
+        ...(instrument ? { instrumentId: instrument.id } : {}),
         ...matchPatient(latest.current.patients, regNo),
         date: report.date ?? item.date,
         od: report.od?.toString() ?? "",

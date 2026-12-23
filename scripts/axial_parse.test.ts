@@ -1,7 +1,7 @@
 // 실행: node scripts/axial_parse.test.ts  (Node 23.6+ 는 TS 타입을 그냥 벗겨 실행한다)
 // 결과지 텍스트는 공개된 장비 출력물 형식을 흉내 낸 것. 실제 샘플이 오면 여기에 추가한다.
 import assert from "node:assert/strict";
-import { foldCandidates, foldRegNo, normalizeRegNo, parseAxialReport, pickRegNo } from "../src/lib/axial_import/parse.ts";
+import { foldCandidates, foldRegNo, instrumentMatcher, normalizeRegNo, parseAxialReport, pickRegNo } from "../src/lib/axial_import/parse.ts";
 
 const cases: [string, string, ReturnType<typeof parseAxialReport>][] = [
   [
@@ -155,5 +155,10 @@ assert.equal(pickRegNo("00012345", MYAH_FILE), "00012345");
 assert.equal(pickRegNo("5551234", MYAH_FILE), "5551234");
 assert.equal(pickRegNo(null, MYAH_FILE), null);
 assert.equal(pickRegNo("20261223", "IMG_0001.jpg"), "20261223");
+
+// 결과지 글자로 장비를 알아본다: MYAH → 목록의 "MYAH or Aladdin". 모르는 장비는 null(기본 장비 그대로).
+assert.ok(instrumentMatcher(MYAH_MAP)?.test("MYAH or Aladdin"));
+assert.equal(instrumentMatcher(MYAH_MAP)?.test("IOL-Master 700"), false);
+assert.equal(instrumentMatcher("ZEISS IOLMaster 700  Biometry\nAL: 24.31 mm"), null);
 
 console.log("axial_parse: ok");
