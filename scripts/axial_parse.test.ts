@@ -180,4 +180,8 @@ assert.deepEqual(findProfile("병록번호: 7\n성별 남  생년월일 2016.05.
 // 못 읽으면 비운다(성별은 '없음'으로 등록). 검사일을 생년월일로 쓰지 않는다.
 assert.deepEqual(findProfile("ID 7\nExam date: 2026-12-20\nAL: 24.00 mm"), { dob: null, sex: null });
 
+// 리뷰 반영: 짧은 번호가 날짜 줄에 걸리지 않고, 첫 줄의 번호 줄 끝 성별도 본다.
+assert.equal(findProfile("Exam 2026-12-07 M\nAL: 24.00 mm\nID 7").sex, null);
+assert.equal(findProfile("ID 12345 F\nAL: 24.00 mm").sex, "female");
+
 console.log("axial_parse: ok");

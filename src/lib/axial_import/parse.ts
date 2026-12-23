@@ -133,8 +133,10 @@ export function findProfile(text: string): AxialProfile {
   if (v) sex = /^(m|남)/i.test(v) ? "male" : "female";
   else {
     const reg = findRegNo(text);
-    const i = reg ? lines.findIndex((l) => l.includes(reg)) : -1;
-    for (const l of i > 0 ? [lines[i - 1], lines[i]] : []) {
+    // 번호가 앞뒤 영숫자 없이 홀로 있는 줄(짧은 번호 "7" 이 날짜 07 같은 데 걸리지 않게)
+    const own = reg ? new RegExp(`(?<![A-Za-z0-9])${reg}(?![A-Za-z0-9])`) : null;
+    const i = own ? lines.findIndex((l) => own.test(l)) : -1;
+    for (const l of i >= 0 ? [lines[i - 1], lines[i]].filter((x) => x != null) : []) {
       const m = l.match(/\b([MF])\b[^A-Za-z0-9]*$/);
       if (m) { sex = m[1] === "M" ? "male" : "female"; break; }
     }

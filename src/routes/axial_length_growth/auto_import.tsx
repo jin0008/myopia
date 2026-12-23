@@ -109,8 +109,8 @@ export default function AutoImportPanel() {
   /** 신규 환자 등록 창을 연 줄 */
   const [newFor, setNewFor] = useState<Item | null>(null);
   const inProgress = useRef(new Set<string>());
-  const latest = useRef({ patients, defaultInstrument, instruments });
-  latest.current = { patients, defaultInstrument, instruments };
+  const latest = useRef({ patients, defaultInstrument, instruments, items });
+  latest.current = { patients, defaultInstrument, instruments, items };
   const supported = folderSupported();
 
   const update = (key: string, patch: Partial<Item>) =>
@@ -264,16 +264,28 @@ export default function AutoImportPanel() {
 
   // 새 환자 등록 직후: 방금 만든 환자를 골라 두고, 값이 다 맞으면 바로 저장까지 한다.
   async function onPatientCreated(key: string, reg: string) {
-    const list: Patient[] = await queryClient.fetchQuery({
-      queryKey: ["patient", "created_at", "desc"],
-      queryFn: () => getPatients("created_at", "desc"),
-      staleTime: 0,
-    });
+    let list: Patient[];
+    try {
+      list = await queryClient.fetchQuery({
+        queryKey: ["patient", "created_at", "desc"],
+        queryFn: () => getPatients("created_at", "desc"),
+        staleTime: 0,
+      });
+    } catch (e) {
+      console.error(e);
+      // 환자는 만들어졌다. 목록이 다시 오면 위 매칭 효과가 고르니, 줄에 번호만 맞춰 두고 알린다.
+      update(key, {
+        regNo: reg,
+        error: t("환자는 등록됐습니다. 잠시 뒤 환자를 골라 저장해 주세요", "Patient registered. Select it and save."),
+      });
+      return;
+    }
     const p = list.find((q) => normalizeRegNo(q.registration_number) === normalizeRegNo(reg));
-    const cur = items.find((i) => i.key === key);
+    // 네트워크를 기다리는 사이 줄이 바뀌었을 수 있어 최신 줄로 판단한다.
+    const cur = latest.current.items.find((i) => i.key === key);
     if (!cur) return;
-    const next = { ...cur, regNo: reg, patientId: p?.id ?? "", dupWarned: false };
-    update(key, { regNo: reg, patientId: next.patientId, dupWarned: false });
+    const next = { ...cur, regNo: reg, patientId: p?.id ?? "", dupWarned: false, error: undefined };
+    update(key, { regNo: reg, patientId: next.patientId, dupWarned: false, error: undefined });
     if (canSave(next)) await confirm(next);
   }
 
