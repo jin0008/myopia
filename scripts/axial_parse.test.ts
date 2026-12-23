@@ -1,7 +1,7 @@
 // 실행: node scripts/axial_parse.test.ts  (Node 23.6+ 는 TS 타입을 그냥 벗겨 실행한다)
 // 결과지 텍스트는 공개된 장비 출력물 형식을 흉내 낸 것. 실제 샘플이 오면 여기에 추가한다.
 import assert from "node:assert/strict";
-import { foldCandidates, foldRegNo, instrumentMatcher, normalizeRegNo, parseAxialReport, pickRegNo } from "../src/lib/axial_import/parse.ts";
+import { findProfile, foldCandidates, foldRegNo, instrumentMatcher, normalizeRegNo, parseAxialReport, pickRegNo } from "../src/lib/axial_import/parse.ts";
 
 const cases: [string, string, ReturnType<typeof parseAxialReport>][] = [
   [
@@ -170,5 +170,14 @@ assert.deepEqual(parseAxialReport("ID 1\nRight eye OD\nAL 23.51 mm\nAL 23.53 mm\
 });
 assert.ok(instrumentMatcher("A MYAH TOPCONMYAH ye")?.test("MYAH or Aladdin"));
 assert.ok(instrumentMatcher("TOPCONMYAH")?.test("MYAH or Aladdin"));
+
+// 신규 환자 등록 창 채우기: MYAH 는 "(yyyy/mm/dd)" 줄의 생년월일, 병록번호 윗줄 끝의 홑글자 성별.
+assert.deepEqual(findProfile(MYAH_MAP), { dob: "2018-01-01", sex: "male" });
+assert.deepEqual(findProfile("Patient ID: 7\nSex: F\nDate of birth: 2015-03-02\nExam date: 2026-12-20"), {
+  dob: "2015-03-02", sex: "female",
+});
+assert.deepEqual(findProfile("병록번호: 7\n성별 남  생년월일 2016.05.04"), { dob: "2016-05-04", sex: "male" });
+// 못 읽으면 비운다(성별은 '없음'으로 등록). 검사일을 생년월일로 쓰지 않는다.
+assert.deepEqual(findProfile("ID 7\nExam date: 2026-12-20\nAL: 24.00 mm"), { dob: null, sex: null });
 
 console.log("axial_parse: ok");

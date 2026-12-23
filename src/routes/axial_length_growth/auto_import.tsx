@@ -4,13 +4,14 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import styled from "styled-components";
+import { Dialog, DialogActions, DialogContent, DialogTitle } from "@mui/material";
 import { UserContext } from "../../App";
-import { getPatientDetail, getPatients } from "../../api/patient";
-import { getInstrumentList } from "../../api/static";
+import { getPatientDetail, getPatients, registerPatient } from "../../api/patient";
+import { getEthnicityList, getInstrumentList } from "../../api/static";
 import { registerMeasurement } from "../../api/measurement";
 import { PrimaryButton } from "../../components/button";
 import { useLanguage } from "../../lib/language_context";
-import { foldCandidates, foldRegNo, instrumentMatcher, normalizeRegNo, parseAxialReport, pickRegNo } from "../../lib/axial_import/parse";
+import { findProfile, foldCandidates, foldRegNo, instrumentMatcher, normalizeRegNo, parseAxialReport, pickRegNo } from "../../lib/axial_import/parse";
 import {
   fileKey,
   folderSupported,
@@ -43,6 +44,9 @@ type Item = {
   od: string;
   os: string;
   instrumentId: string;
+  /** 신규 환자 등록 창을 채울 값(결과지에서 읽음, 못 읽으면 ""). */
+  dob: string;
+  sex: "male" | "female" | "";
   /** 같은 날 측정이 이미 있다는 경고를 본 뒤 - 다음 확인은 그대로 저장. */
   dupWarned?: boolean;
 };
@@ -98,6 +102,8 @@ export default function AutoImportPanel() {
   const [folder, setFolder] = useState<{ handle: DirHandle; granted: boolean } | null>(null);
   const [lastScan, setLastScan] = useState<Date | null>(null);
   const [dragOver, setDragOver] = useState(false);
+  /** 신규 환자 등록 창을 연 줄 */
+  const [newFor, setNewFor] = useState<Item | null>(null);
   const inProgress = useRef(new Set<string>());
   const latest = useRef({ patients, defaultInstrument, instruments });
   latest.current = { patients, defaultInstrument, instruments };
@@ -119,7 +125,7 @@ export default function AutoImportPanel() {
     inProgress.current.add(key);
     const item: Item = {
       key, file, fromFolder, url: URL.createObjectURL(file), status: "reading",
-      regNo: null, patientId: "", date: localDate(file.lastModified), od: "", os: "",
+      regNo: null, patientId: "", date: localDate(file.lastModified), od: "", os: "", dob: "", sex: "",
       instrumentId: latest.current.defaultInstrument,
     };
     setItems((xs) => [...xs, item]);
@@ -135,11 +141,14 @@ export default function AutoImportPanel() {
         return;
       }
       const regNo = pickRegNo(report.regNo, file.name);
+      const profile = findProfile(text);
       const device = instrumentMatcher(text);
       const instrument = device && latest.current.instruments.find((i) => device.test(i.name));
       update(key, {
         status: "ready",
         regNo,
+        dob: profile.dob ?? "",
+        sex: profile.sex ?? "",
         ...(instrument ? { instrumentId: instrument.id } : {}),
         ...matchPatient(latest.current.patients, regNo),
         date: report.date ?? item.date,
@@ -352,7 +361,12 @@ export default function AutoImportPanel() {
                             {t(`비슷한 번호: ${regOf(x.suggestId)} 선택`, `Similar: ${regOf(x.suggestId)} — select`)}
                           </SuggestBtn>
                         ) : !x.patientId && (
-                          <Warn>{t("병록번호와 일치하는 환자가 없습니다", "No matching patient")}</Warn>
+                          <>
+                            <Warn>{t("병록번호와 일치하는 환자가 없습니다", "No matching patient")}</Warn>
+                            <SuggestBtn type="button" disabled={busy} onClick={() => setNewFor(x)}>
+                              {t("새 환자로 등록", "Register as new patient")}
+                            </SuggestBtn>
+                          </>
                         )}
                       </td>
                       <td>
@@ -397,6 +411,15 @@ export default function AutoImportPanel() {
         </Table>
       )}
 
+      {newFor && (
+        <NewPatientDialog
+          item={newFor}
+          onClose={() => setNewFor(null)}
+          // 등록한 번호로 줄의 번호를 맞춰 두면, 환자 목록이 새로 올 때 위 매칭 효과가 그 환자를 고른다.
+          onCreated={(reg) => { update(newFor.key, { regNo: reg }); setNewFor(null); }}
+        />
+      )}
+
       {others.length > 0 && (
         <details>
           <summary><Muted>{t(`안축장 결과로 읽히지 않은 파일 ${others.length}개`, `${others.length} file(s) not read as axial length`)}</Muted></summary>
@@ -414,6 +437,92 @@ export default function AutoImportPanel() {
     </Panel>
   );
 }
+
+// 결과지에서 읽은 병록번호·생년월일·성별을 채운 등록 창. 직원이 보고 고친 뒤 등록한다
+// (생년월일이 틀리면 백분위가 다 틀어지므로 자동으로 만들지 않는다).
+function NewPatientDialog({ item, onClose, onCreated }: {
+  item: Item;
+  onClose: () => void;
+  onCreated: (registrationNumber: string) => void;
+}) {
+  const { user } = useContext(UserContext);
+  const { language } = useLanguage();
+  const t = (ko: string, en: string) => (language === "ko" ? ko : en);
+  const queryClient = useQueryClient();
+  const ethnicityQuery = useQuery({ queryKey: ["ethnicity"], queryFn: getEthnicityList, staleTime: Infinity });
+  const ethnicities: { id: string; name: string }[] = ethnicityQuery.data ?? [];
+  const [reg, setReg] = useState(item.regNo ?? "");
+  const [dob, setDob] = useState(item.dob);
+  const [sex, setSex] = useState(item.sex);
+  const [ethnicity, setEthnicity] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const ethnicityId = ethnicity || user?.healthcare_professional?.default_ethnicity_id || ethnicities[0]?.id || "";
+
+  async function submit() {
+    if (!reg.trim() || !dob || !ethnicityId) {
+      setError(t("병록번호와 생년월일을 입력해 주세요", "Enter registration # and date of birth"));
+      return;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      await registerPatient({
+        registration_number: reg.trim(), date_of_birth: dob, ethnicity_id: ethnicityId, sex: sex || undefined,
+      });
+      onCreated(reg.trim());
+      await queryClient.invalidateQueries({ queryKey: ["patient"] });
+    } catch (e) {
+      const code = (e as { code?: number }).code;
+      // 같은 병원 같은 번호는 DB 유니크에 걸려 400 으로 온다(입력칸은 위에서 이미 확인).
+      setError(code === 400 || code === 409
+        ? t("같은 병록번호 환자가 이미 있는지 확인해 주세요", "A patient with this registration # may already exist")
+        : t("등록하지 못했습니다", "Could not register"));
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog open onClose={onClose} fullWidth maxWidth="xs">
+      <DialogTitle>{t("새 환자 등록", "Register patient")}</DialogTitle>
+      <DialogContent>
+        <Form>
+          <label>{t("병록번호", "Registration #")}<input value={reg} onChange={(e) => setReg(e.target.value)} /></label>
+          <label>{t("생년월일", "Date of birth")}<input type="date" value={dob} onChange={(e) => setDob(e.target.value)} /></label>
+          <label>{t("성별", "Sex")}
+            <select value={sex} onChange={(e) => setSex(e.target.value as Item["sex"])}>
+              <option value="male">{t("남", "Male")}</option>
+              <option value="female">{t("여", "Female")}</option>
+              <option value="">{t("없음", "N/A")}</option>
+            </select>
+          </label>
+          {!sex && <Muted style={{ fontSize: 12 }}>
+            {t("성별이 없으면 성장 곡선·백분위가 표시되지 않습니다. 나중에 환자 정보에서 채울 수 있습니다.",
+              "Without sex, growth curves and percentiles are hidden until it is filled in.")}
+          </Muted>}
+          <label>{t("인종", "Ethnicity")}
+            <select value={ethnicityId} onChange={(e) => setEthnicity(e.target.value)}>
+              {ethnicities.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+            </select>
+          </label>
+          {error && <Warn>{error}</Warn>}
+        </Form>
+      </DialogContent>
+      <DialogActions>
+        <GhostButton onClick={onClose} disabled={saving}>{t("취소", "Cancel")}</GhostButton>
+        <SmallButton onClick={submit} disabled={saving}>{saving ? "…" : t("등록", "Register")}</SmallButton>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+const Form = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #6e6e73; }
+  input, select { height: 40px; padding: 0 10px; font-size: 16px; border: 1px solid #d0d0d5; border-radius: 8px; color: #1d1d1f; }
+`;
 
 const Panel = styled.div<{ $over: boolean }>`
   border: 1px dashed ${(p) => (p.$over ? "#00B167" : "#d0d0d5")};

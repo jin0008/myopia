@@ -92,21 +92,54 @@ function findRegNo(text: string): string | null {
 
 function findDate(lines: string[]): string | null {
   // MYAH 는 생년월일 뒤에만 "(yyyy/mm/dd)" 를 붙인다 - OCR 이 한글 "생년월일" 을 못 읽어도 거른다.
-  const usable = lines.filter((l) => !/birth|\bDOB\b|생년|yyyy/i.test(l));
+  const usable = lines.filter((l) => !BIRTH.test(l));
   const labeled = usable.filter((l) => /exam|measure|date|검사|측정/i.test(l));
   for (const line of [...labeled, ...usable]) {
-    const ymd = line.match(/(20\d{2})[-./](\d{1,2})[-./](\d{1,2})/);
-    if (ymd) return toIso(+ymd[1], +ymd[2], +ymd[3]);
-    const xy = line.match(/(\d{1,2})([-./])(\d{1,2})\2(20\d{2})/);
-    if (xy) {
-      const [a, b, y] = [+xy[1], +xy[3], +xy[4]];
-      // 20.12.2026 처럼 점이면 유럽식 일.월. 빗금·하이픈은 12 를 넘는 쪽으로만 판단.
-      if (xy[2] === "." || a > 12) return toIso(y, b, a);
-      if (b > 12) return toIso(y, a, b);
-      return null;
-    }
+    const d = dateIn(line);
+    if (d !== undefined) return d;
   }
   return null;
+}
+
+const BIRTH = /birth|\bDOB\b|생년|yyyy/i;
+
+/** 줄 안의 첫 날짜. 날짜가 없으면 undefined, 있는데 월·일이 모호하면(03/04/2026) null. */
+function dateIn(line: string): string | null | undefined {
+  const ymd = line.match(/((?:19|20)\d{2})[-./](\d{1,2})[-./](\d{1,2})/);
+  if (ymd) return toIso(+ymd[1], +ymd[2], +ymd[3]);
+  const xy = line.match(/(\d{1,2})([-./])(\d{1,2})\2((?:19|20)\d{2})/);
+  if (!xy) return undefined;
+  const [a, b, y] = [+xy[1], +xy[3], +xy[4]];
+  // 20.12.2026 처럼 점이면 유럽식 일.월. 빗금·하이픈은 12 를 넘는 쪽으로만 판단.
+  if (xy[2] === "." || a > 12) return toIso(y, b, a);
+  if (b > 12) return toIso(y, a, b);
+  return null;
+}
+
+export type AxialProfile = { dob: string | null; sex: "male" | "female" | null };
+
+/** 신규 환자 등록 창을 채울 생년월일·성별. 못 읽으면 null(직원이 채우거나 성별은 '없음'으로 둔다). */
+export function findProfile(text: string): AxialProfile {
+  const lines = text.split(/\r?\n/);
+  let dob: string | null = null;
+  for (const l of lines.filter((l) => BIRTH.test(l))) {
+    const d = dateIn(l);
+    if (d) { dob = d; break; }
+  }
+  // "Sex: M" 같은 라벨. 없으면(MYAH 는 한글 "성별" 이 깨져 읽힌다) 병록번호 줄과 그 윗줄 끝의 홑글자 M·F.
+  let sex: AxialProfile["sex"] = null;
+  const label = text.match(/(?:\b(?:Sex|Gender)\b|성별)\s*[:]?\s*(Male|Female|M|F|남|여)(?![A-Za-z])/i);
+  const v = label?.[1];
+  if (v) sex = /^(m|남)/i.test(v) ? "male" : "female";
+  else {
+    const reg = findRegNo(text);
+    const i = reg ? lines.findIndex((l) => l.includes(reg)) : -1;
+    for (const l of i > 0 ? [lines[i - 1], lines[i]] : []) {
+      const m = l.match(/\b([MF])\b[^A-Za-z0-9]*$/);
+      if (m) { sex = m[1] === "M" ? "male" : "female"; break; }
+    }
+  }
+  return { dob, sex };
 }
 
 function toIso(y: number, m: number, d: number): string | null {

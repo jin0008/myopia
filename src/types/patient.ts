@@ -1,7 +1,8 @@
 export type NewPatientInput = {
   registration_number: string;
   date_of_birth: string;
-  sex: "male" | "female";
+  /** 비우면 성별 없이 등록(안축장 자동 입력에서 성별을 못 읽었을 때). */
+  sex?: "male" | "female";
   ethnicity_id: string;
   email?: string;
 };
