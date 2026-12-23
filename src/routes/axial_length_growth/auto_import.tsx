@@ -119,6 +119,7 @@ export default function AutoImportPanel() {
   const [autoSave, setAutoSave] = useState(loadAuto);
   /** 자동 저장한 것 - 줄이 바로 사라지니 무엇이 들어갔는지 여기서 확인한다. */
   const [savedLog, setSavedLog] = useState<SavedLog[]>([]);
+  const autoChain = useRef<Promise<void>>(Promise.resolve());
   const inProgress = useRef(new Set<string>());
   const latest = useRef({ patients, defaultInstrument, instruments, items, autoSave });
   latest.current = { patients, defaultInstrument, instruments, items, autoSave };
@@ -173,9 +174,16 @@ export default function AutoImportPanel() {
       update(key, ready);
       // 자동 저장: 병록번호가 정확히 한 명과 맞고(추천은 아님) 값이 다 정상일 때만.
       // 같은 날 측정이 이미 있으면 confirm 이 멈추고 경고를 띄운다(두 번 저장 안 됨).
+      // 검사일을 결과지에서 못 읽어 파일 날짜로 채운 경우는 사람이 확인한다.
       const next = { ...item, ...ready } as Item;
-      if (latest.current.autoSave && canSave(next) && await confirm(next)) {
-        setSavedLog((xs) => [{ key, reg: regNo ?? "", date: next.date, od: next.od, os: next.os, at: new Date() }, ...xs].slice(0, 10));
+      if (latest.current.autoSave && report.date && canSave(next)) {
+        // 한꺼번에 들어온 파일(같은 검사의 PDF·JPG 등)이 동시에 '같은 날 측정 없음'을 보고 두 번 저장하지 않게
+        // 자동 저장은 하나씩 차례로 한다.
+        const run = autoChain.current.then(() => confirm(next));
+        autoChain.current = run.then(() => undefined, () => undefined);
+        if (await run) {
+          setSavedLog((xs) => [{ key, reg: regNo ?? "", date: next.date, od: next.od, os: next.os, at: new Date() }, ...xs].slice(0, 10));
+        }
       }
     } catch (e) {
       console.error(e);

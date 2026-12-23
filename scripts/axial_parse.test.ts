@@ -189,4 +189,9 @@ const MYAH_BRACKET = "=a |Hong Gil dong [EE] M\nERE ID [00012345 AA [2026/12/23 
 assert.deepEqual(parseAxialReport(MYAH_BRACKET), { regNo: "00012345", date: "2026-12-23", od: 23.55, os: 23.8 });
 assert.deepEqual(findProfile(MYAH_BRACKET), { dob: "2018-01-01", sex: "male" });
 
+// 리뷰 반영: 띄어진 표 칸 경계 너머의 날짜를 번호로 잡지 않는다.
+assert.equal(parseAxialReport("ID | 2026/12/23\nAL: 24.00 mm")?.regNo, null);
+assert.equal(parseAxialReport("ID: 2026/12/23\nAL: 24.00 mm")?.regNo, null);
+assert.equal(parseAxialReport("ID (A-102938)\nAL: 24.00 mm")?.regNo, "A-102938");
+
 console.log("axial_parse: ok");
