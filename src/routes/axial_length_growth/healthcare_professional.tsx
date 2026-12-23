@@ -40,6 +40,7 @@ import HospitalSelector from "../../components/hospital_selector";
 import { hospitalDisplayName } from "../../lib/hospitalName";
 import { useLanguage } from "../../lib/language_context";
 import AutoImportPanel from "./auto_import";
+import { normalizeRegNo } from "../../lib/axial_import/parse";
 
 const CenteredDivWithGap = styled(CenteredDiv)`
   gap: 32px;
@@ -799,6 +800,9 @@ function PatientList({
           ?.filter(
             (patient: any) =>
               patient.registration_number.includes(search) ||
+              // 앞자리 0 무시(001234 ↔ 1234) - 안축장 자동 입력의 환자 연결과 같은 규칙
+              (search.trim() !== "" &&
+                normalizeRegNo(patient.registration_number).includes(normalizeRegNo(search))) ||
               patient.memo?.toLowerCase().includes(search.toLowerCase()),
           )
           ?.map((patient: any) => (
