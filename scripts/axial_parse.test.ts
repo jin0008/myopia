@@ -161,4 +161,14 @@ assert.ok(instrumentMatcher(MYAH_MAP)?.test("MYAH or Aladdin"));
 assert.equal(instrumentMatcher(MYAH_MAP)?.test("IOL-Master 700"), false);
 assert.equal(instrumentMatcher("ZEISS IOLMaster 700  Biometry\nAL: 24.31 mm"), null);
 
+// 리뷰 반영: 라벨과 값 사이 빈 줄, 이미 찬 눈의 두 번째 AL 줄 다음 줄, 붙어 읽힌 TOPCONMYAH.
+assert.deepEqual(parseAxialReport("ID 1\nAL (mm) | AL (mm)\n\n24.10 mm (0.01) | 24.30 mm (0.02)"), {
+  regNo: "1", date: null, od: 24.1, os: 24.3,
+});
+assert.deepEqual(parseAxialReport("ID 1\nRight eye OD\nAL 23.51 mm\nAL 23.53 mm\nMean 23.52 mm\nLeft eye OS\nAL 23.40 mm"), {
+  regNo: "1", date: null, od: 23.51, os: 23.4,
+});
+assert.ok(instrumentMatcher("A MYAH TOPCONMYAH ye")?.test("MYAH or Aladdin"));
+assert.ok(instrumentMatcher("TOPCONMYAH")?.test("MYAH or Aladdin"));
+
 console.log("axial_parse: ok");

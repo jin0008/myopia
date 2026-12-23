@@ -60,8 +60,11 @@ function matchPatient(patients: Patient[], regNo: string | null): { patientId: s
   const exact = patients.filter((p) => normalizeRegNo(p.registration_number) === n);
   if (exact.length === 1) return { patientId: exact[0].id };
   if (exact.length > 1) return { patientId: "" };
-  const fs = foldCandidates(regNo);
-  const near = patients.filter((p) => fs.includes(foldRegNo(p.registration_number)));
+  let near: Patient[] = [];
+  for (const f of foldCandidates(regNo)) {
+    near = patients.filter((p) => foldRegNo(p.registration_number) === f);
+    if (near.length) break;
+  }
   return { patientId: "", suggestId: near.length === 1 ? near[0].id : undefined };
 }
 
