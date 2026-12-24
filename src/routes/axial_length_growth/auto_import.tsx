@@ -3,6 +3,8 @@
 // 기존 POST /measurement 로 저장한다. 설계: docs/superpowers/specs/2026-12-22-axial-length-auto-import-design.md
 import { useContext, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { createPortal } from "react-dom";
+import { Link } from "react-router";
 import styled from "styled-components";
 import { Dialog, DialogActions, DialogContent, DialogTitle } from "@mui/material";
 import { UserContext } from "../../App";
@@ -89,29 +91,37 @@ function validAl(s: string) {
   return s.trim() !== "" && v >= 15 && v <= 40;
 }
 
-export default function AutoImportPanel() {
+export default function AutoImportPanel({ slot }: {
+  /** 환자 목록 화면의 자리. 다른 화면이면 null - 그래도 훑기·자동 저장은 계속하고, 확인할 게 있으면 알림만 띄운다. */
+  slot: HTMLElement | null;
+}) {
   const { user } = useContext(UserContext);
   const { language } = useLanguage();
   const t = (ko: string, en: string) => (language === "ko" ? ko : en);
   const queryClient = useQueryClient();
 
-  const patientQuery = useQuery({
-    queryKey: ["patient", "created_at", "desc"],
-    queryFn: () => getPatients("created_at", "desc"),
-  });
   const instrumentQuery = useQuery({
     queryKey: ["instrument"],
     queryFn: getInstrumentList,
     staleTime: Infinity,
     gcTime: Infinity,
   });
-  const patients: Patient[] = patientQuery.data ?? [];
   const instruments: { id: string; name: string }[] = instrumentQuery.data ?? [];
   const defaultInstrument =
     user?.healthcare_professional?.default_instrument_id ?? instruments[0]?.id ?? "";
 
   const [items, setItems] = useState<Item[]>([]);
   const [folder, setFolder] = useState<{ handle: DirHandle; granted: boolean } | null>(null);
+  // 패널이 모든 화면에 붙어 있으므로 목록(서버가 번호를 하나씩 풀고 감사 로그를 남긴다)은 필요할 때만,
+  // 창을 다시 볼 때마다가 아니라 5분에 한 번만 받는다. 새 환자 등록은 invalidate 로 바로 다시 받는다.
+  const patientQuery = useQuery({
+    queryKey: ["patient", "created_at", "desc"],
+    queryFn: () => getPatients("created_at", "desc"),
+    enabled: !!slot || !!folder?.granted || items.length > 0,
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+  });
+  const patients: Patient[] = patientQuery.data ?? [];
   const [lastScan, setLastScan] = useState<Date | null>(null);
   const [dragOver, setDragOver] = useState(false);
   /** 신규 환자 등록 창을 연 줄 */
@@ -338,7 +348,16 @@ export default function AutoImportPanel() {
   const others = items.filter((x) => x.status === "other");
   const regOf = (id?: string) => patients.find((p) => p.id === id)?.registration_number;
 
-  return (
+  if (!slot) {
+    const waiting = items.filter((x) => x.status === "ready" || x.status === "error").length;
+    return waiting > 0 ? (
+      <Badge to="/axial_length_growth/healthcare_professional">
+        {t(`안축장 결과 확인 대기 ${waiting}건`, `${waiting} axial result(s) to review`)} →
+      </Badge>
+    ) : null;
+  }
+
+  return createPortal(
     <Panel
       $over={dragOver}
       onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
@@ -512,7 +531,8 @@ export default function AutoImportPanel() {
           ))}
         </details>
       )}
-    </Panel>
+    </Panel>,
+    slot,
   );
 }
 
@@ -600,6 +620,21 @@ const Form = styled.div`
   gap: 12px;
   label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #6e6e73; }
   input, select { height: 40px; padding: 0 10px; font-size: 16px; border: 1px solid #d0d0d5; border-radius: 8px; color: #1d1d1f; }
+`;
+
+const Badge = styled(Link)`
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 1000;
+  padding: 12px 18px;
+  border-radius: 999px;
+  background: #00B167;
+  color: white;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
 `;
 
 const Panel = styled.div<{ $over: boolean }>`

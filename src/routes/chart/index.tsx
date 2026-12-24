@@ -27,6 +27,7 @@ import { PrescriptionList } from "./PrescriptionList";
 import { HospitalRxList } from "./HospitalRxList";
 import { TreatmentList } from "./TreatmentList";
 import { PatientMemo } from "./PatientMemo";
+import { PatientJump } from "./PatientJump";
 import { PatientExplain } from "./PatientExplain";
 import { askDownloadReason, logDownload } from "../../api/audit_log";
 import { MYOPIA_STATUS_LABELS, PatientDataInput } from "./PatientDataInput";
@@ -466,6 +467,7 @@ export default function ChartRoute() {
     <ChartPageRoot>
       <HeaderDiv>
         <HeaderTextDiv>{patientQuery.data.registration_number}</HeaderTextDiv>
+        {edit && <PatientJump />}
         {/* 병원 내부 메모 — 보호자가 여는 차트(edit=false)에는 두지 않는다. */}
         {edit && (
           <PatientMemo
