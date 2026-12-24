@@ -16,11 +16,12 @@ export function PatientJump() {
   const navigate = useNavigate();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
-  // 목록은 칸을 처음 눌렀을 때만 받는다(환자 목록 조회는 감사 로그가 남는다).
+  // 목록은 칸을 눌렀을 때 받고 5분은 다시 받지 않는다(환자 목록 조회는 감사 로그가 남는다).
   const { data, isLoading } = useQuery<P[]>({
     queryKey: ["patient", "created_at", "desc"],
     queryFn: () => getPatients("created_at", "desc"),
     enabled: open,
+    staleTime: 5 * 60_000,
   });
   const text = q.trim();
   const n = normalizeRegNo(text);

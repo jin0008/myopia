@@ -112,8 +112,8 @@ export default function AutoImportPanel({ slot }: {
 
   const [items, setItems] = useState<Item[]>([]);
   const [folder, setFolder] = useState<{ handle: DirHandle; granted: boolean } | null>(null);
-  // 패널이 모든 화면에 붙어 있으므로 목록(서버가 번호를 하나씩 풀고 감사 로그를 남긴다)은 필요할 때만,
-  // 창을 다시 볼 때마다가 아니라 5분에 한 번만 받는다. 새 환자 등록은 invalidate 로 바로 다시 받는다.
+  // 패널이 모든 화면에 붙어 있으므로 목록(서버가 번호를 하나씩 풀고 감사 로그를 남긴다)은 필요할 때만 받는다.
+  // 창을 다시 볼 때는 받지 않고, 폴더에 새 파일이 들어오면 훑기에서 새로 받는다.
   const patientQuery = useQuery({
     queryKey: ["patient", "created_at", "desc"],
     queryFn: () => getPatients("created_at", "desc"),
@@ -218,7 +218,18 @@ export default function AutoImportPanel({ slot }: {
       if (running) return;
       running = true;
       try {
-        for (const f of await listNewFiles(folder.handle)) await processFile(f, true);
+        // 확인을 기다리는 줄의 파일도 다시 나오므로 이미 올라온 것은 뺀다.
+        const files = (await listNewFiles(folder.handle)).filter((f) => !inProgress.current.has(fileKey(f)));
+        // 다른 PC 에서 방금 등록한 환자도 맞추도록, 새 파일이 있을 때만 목록을 새로 받는다
+        // (한 검사의 여러 파일이 한꺼번에 와도 30초 안에는 한 번만).
+        if (files.length) {
+          latest.current.patients = await queryClient.fetchQuery({
+            queryKey: ["patient", "created_at", "desc"],
+            queryFn: () => getPatients("created_at", "desc"),
+            staleTime: 30_000,
+          });
+        }
+        for (const f of files) await processFile(f, true);
         setLastScan(new Date());
       } catch (e) {
         // 권한이 정말 풀렸을 때만 멈추고 다시 허용을 받는다. 아니면 다음 훑기에 다시.

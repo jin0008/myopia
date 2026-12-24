@@ -18,7 +18,7 @@ export function AxialImportSlot() {
 export default function HeaderFooterLayout() {
   const { user } = useContext(UserContext);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  const showImport = !!user?.healthcare_professional && (!!user.axial_import || import.meta.env.DEV);
+  const showImport = !!user?.healthcare_professional?.approved && (!!user.axial_import || import.meta.env.DEV);
   return (
     <AxialSlotContext.Provider value={setSlot}>
     <div
