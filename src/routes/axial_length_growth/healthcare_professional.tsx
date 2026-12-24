@@ -39,7 +39,7 @@ import { professionalRoleList, MOBILE_MEDIA } from "../../lib/constants";
 import HospitalSelector from "../../components/hospital_selector";
 import { hospitalDisplayName } from "../../lib/hospitalName";
 import { useLanguage } from "../../lib/language_context";
-import AutoImportPanel from "./auto_import";
+import { AxialImportSlot } from "../header_footer";
 import { normalizeRegNo } from "../../lib/axial_import/parse";
 
 const CenteredDivWithGap = styled(CenteredDiv)`
@@ -270,7 +270,7 @@ function PatientManage() {
           </div>
         </PatientManageHeaderDiv>
         {/* 공개 범위는 백엔드 AXIAL_IMPORT_EMAILS("*" 면 전체). 로컬 개발 서버에선 늘 보인다. */}
-        {(user.axial_import || import.meta.env.DEV) && <AutoImportPanel />}
+        <AxialImportSlot />
         <PatientList
           search={search}
           orderBy={orderBy}
