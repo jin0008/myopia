@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router";
 
-import { partnerSignup } from "../../api/partner";
+import { partnerLogin, partnerSignup } from "../../api/partner";
 import { PREFILL_KEY } from "../../components/partner_invite";
 
 export default function PartnerSignup() {
@@ -46,9 +46,19 @@ export default function PartnerSignup() {
         hospital_name: form.hospital_name.trim(),
         business_kind: kind,
       });
-      setDone(true);
     } catch (e: any) {
       setError(e?.message ?? "가입 실패");
+      setBusy(false);
+      return;
+    }
+    // 가입하고 나가면 인증 신청까지 오지 않는다. 다시 로그인해야 안내가
+    // 보였기 때문이다. 방금 넣은 비밀번호로 바로 들어가 인증 화면을 연다.
+    // 로그인이 막히면(서버 사정) 가입은 됐으니 완료 화면에서 안내한다.
+    try {
+      await partnerLogin(form.email.trim(), form.password);
+      nav("/partner/verification", { replace: true, state: { justSignedUp: true } });
+    } catch {
+      setDone(true);
     } finally {
       setBusy(false);
     }
@@ -59,13 +69,25 @@ export default function PartnerSignup() {
       <div style={wrap}>
         <div style={card}>
           <h1 style={{ marginTop: 0 }}>가입 신청 완료</h1>
+          {/* 예전 문구("승인 과정에서 연락드립니다")는 서류 인증이 생기기 전
+              것이었다. 업체는 연락을 기다리고 운영자에게는 신청이 없어, 둘 다
+              멈춰 있었다. 업체가 할 일을 여기서 말한다. */}
           <p style={{ color: "#374151" }}>
+            <b>다음 단계: 업체 인증을 신청해 주세요.</b>
+            <br />
+            로그인한 뒤 '업체 인증하러 가기'에서{" "}
             {kind === "hospital"
-              ? "관리자 승인 후 병원 프로필이 앱에 노출됩니다. 승인 전에도 로그인해서 프로필을 미리 작성해 둘 수 있어요."
-              : "관리자 승인 후 프리미엄 노출을 신청하실 수 있습니다. 승인 과정에서 사업자 확인을 위해 연락드립니다."}
+              ? "의료기관 개설신고증명서(또는 사업자등록증)"
+              : "안경업소 개설등록증(또는 사업자등록증)"}
+            를 올려 주시면, 확인 후 승인해 드립니다.
+          </p>
+          <p style={{ color: "#6b7280", fontSize: 14 }}>
+            {kind === "hospital"
+              ? "인증이 끝나야 병원 프로필이 앱에 노출됩니다. 프로필은 인증 전에도 미리 작성해 둘 수 있어요."
+              : "인증이 끝나야 프리미엄 노출을 신청하실 수 있습니다."}
           </p>
           <button style={btn} onClick={() => nav("/partner/login")}>
-            로그인하러 가기
+            로그인하고 업체 인증하기
           </button>
         </div>
       </div>

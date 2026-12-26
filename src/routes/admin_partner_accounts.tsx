@@ -8,6 +8,7 @@ import {
   claimProfileForAccount,
   deletePartnerAccount,
   setAccountBrands,
+  sendVerificationReminder,
   setAccountFacility,
   type PartnerAccount,
   listPartnerAccounts,
@@ -60,6 +61,12 @@ export default function AdminPartnerAccounts() {
     mutationFn: (accountId: string) => setAccountFacility(accountId, null),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["admin", "partnerAccounts"] }),
     onError: (e: any) => alert(e?.message ?? "해제하지 못했습니다."),
+  });
+
+  const remindMutation = useMutation({
+    mutationFn: (accountId: string) => sendVerificationReminder(accountId),
+    onSuccess: () => alert("인증 안내 메일을 보냈습니다."),
+    onError: (e: any) => alert(e?.message ?? "보내지 못했습니다."),
   });
 
   const brandsMutation = useMutation({
@@ -222,6 +229,8 @@ export default function AdminPartnerAccounts() {
                       a={a}
                       busy={unlinkMutation.isPending}
                       onUnlink={() => unlinkMutation.mutate(a.id)}
+                      reminding={remindMutation.isPending}
+                      onRemind={() => remindMutation.mutate(a.id)}
                     />
                   </tr>
                 ))
@@ -264,6 +273,8 @@ export default function AdminPartnerAccounts() {
                       a={a}
                       busy={unlinkMutation.isPending}
                       onUnlink={() => unlinkMutation.mutate(a.id)}
+                      reminding={remindMutation.isPending}
+                      onRemind={() => remindMutation.mutate(a.id)}
                     />
                     {/* 인증 심사에서 정하지만, 나중에 들여오거나 그만
                         취급할 수 있다. 여기서 고친다. */}
@@ -365,10 +376,14 @@ function Facility({
   a,
   busy,
   onUnlink,
+  reminding,
+  onRemind,
 }: {
   a: PartnerAccount;
   busy: boolean;
   onUnlink: () => void;
+  reminding: boolean;
+  onRemind: () => void;
 }) {
   if (a.facilityKey == null) {
     return (
@@ -377,6 +392,19 @@ function Facility({
         <div style={sub}>
           <a href="/admin/verifications">인증 심사에서 처리</a>
         </div>
+        {/* 미인증은 "심사 대기"가 아니다. 대부분 가입만 하고 서류를 안 낸
+            곳이다 - 할 일을 메일로 다시 알린다. 신청이 이미 있으면 서버가
+            막고 그렇게 말해 준다. */}
+        <button
+          type="button"
+          style={linkBtn}
+          disabled={reminding}
+          onClick={() => {
+            if (confirm(`${a.email} 로 업체 인증 안내 메일을 보낼까요?`)) onRemind();
+          }}
+        >
+          인증 안내 메일 보내기
+        </button>
       </td>
     );
   }
