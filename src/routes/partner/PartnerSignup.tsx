@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router";
 
-import { partnerSignup } from "../../api/partner";
+import { partnerLogin, partnerSignup } from "../../api/partner";
 import { PREFILL_KEY } from "../../components/partner_invite";
 
 export default function PartnerSignup() {
@@ -46,9 +46,19 @@ export default function PartnerSignup() {
         hospital_name: form.hospital_name.trim(),
         business_kind: kind,
       });
-      setDone(true);
     } catch (e: any) {
       setError(e?.message ?? "가입 실패");
+      setBusy(false);
+      return;
+    }
+    // 가입하고 나가면 인증 신청까지 오지 않는다. 다시 로그인해야 안내가
+    // 보였기 때문이다. 방금 넣은 비밀번호로 바로 들어가 인증 화면을 연다.
+    // 로그인이 막히면(서버 사정) 가입은 됐으니 완료 화면에서 안내한다.
+    try {
+      await partnerLogin(form.email.trim(), form.password);
+      nav("/partner/verification", { replace: true, state: { justSignedUp: true } });
+    } catch {
+      setDone(true);
     } finally {
       setBusy(false);
     }
