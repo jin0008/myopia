@@ -305,7 +305,7 @@ function Card({
 
       <textarea
         style={noteInput}
-        placeholder="반려 사유 (반려할 때는 반드시 적어 주세요. 파트너에게 그대로 보입니다)"
+        placeholder="반려 사유 (반려할 때는 반드시 적어 주세요. 파트너 화면과 메일에 그대로 나갑니다)"
         value={note}
         onChange={(e) => onNote(e.target.value)}
         maxLength={500}

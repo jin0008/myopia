@@ -195,6 +195,16 @@ export function rejectPromotionRequest(id: string, note: string) {
   );
 }
 
+/** 가입만 하고 인증 신청을 내지 않은 업체에 인증 안내 메일을 보낸다. */
+export function sendVerificationReminder(id: string) {
+  return jsonFetchWithSession(
+    API_ROOT + `/partner/accounts/${id}/verification-reminder`,
+    { method: "POST" },
+    undefined,
+    false,
+  );
+}
+
 /** 계정에 가게를 묶는다. key 를 비우면 푼다.
  *
  *  프로필은 카카오 장소로, 광고는 심평원 번호로 식별된다. 그 둘을 잇는

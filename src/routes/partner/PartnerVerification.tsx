@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 
 import {
   OPTICAL_BRANDS,
@@ -25,6 +25,8 @@ import {
  */
 export default function PartnerVerification() {
   const navigate = useNavigate();
+  // 가입 화면이 바로 이리로 보낸다. 무엇이 끝났고 지금 무엇을 하는지 한 줄.
+  const justSignedUp = (useLocation().state as { justSignedUp?: boolean } | null)?.justSignedUp === true;
   const [state, setState] = useState<VerificationState | null>(null);
   const [error, setError] = useState(false);
 
@@ -112,6 +114,16 @@ export default function PartnerVerification() {
           돌아가기
         </button>
       </div>
+
+      {justSignedUp && !state.verified && req == null && (
+        <div style={okBox}>
+          <b>가입이 완료되었습니다. 이어서 업체 인증을 신청해 주세요.</b>
+          <div style={{ marginTop: 4 }}>
+            인증이 끝나야 {isOptical ? "프리미엄 노출을 신청하실 수 있습니다" : "병원 프로필이 앱에 노출됩니다"}.
+            서류가 지금 없으시면 '돌아가기'로 나가셨다가, 다음에 로그인해서 하셔도 됩니다.
+          </div>
+        </div>
+      )}
 
       {/* 끝난 사람에게 신청서를 계속 보여 주면 무엇을 더 해야 하나 싶어진다. */}
       {state.verified ? (
