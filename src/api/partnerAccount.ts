@@ -195,11 +195,6 @@ export function rejectPromotionRequest(id: string, note: string) {
   );
 }
 
-/** 계정에 가게를 묶는다. key 를 비우면 푼다.
- *
- *  프로필은 카카오 장소로, 광고는 심평원 번호로 식별된다. 그 둘을 잇는
- *  일이라 사람이 한 번 해야 한다 - 계정이 정말 그 가게인지는 서류나
- *  통화로 확인할 수밖에 없다. */
 /** 가입만 하고 인증 신청을 내지 않은 업체에 인증 안내 메일을 보낸다. */
 export function sendVerificationReminder(id: string) {
   return jsonFetchWithSession(
@@ -210,6 +205,11 @@ export function sendVerificationReminder(id: string) {
   );
 }
 
+/** 계정에 가게를 묶는다. key 를 비우면 푼다.
+ *
+ *  프로필은 카카오 장소로, 광고는 심평원 번호로 식별된다. 그 둘을 잇는
+ *  일이라 사람이 한 번 해야 한다 - 계정이 정말 그 가게인지는 서류나
+ *  통화로 확인할 수밖에 없다. */
 export function setAccountFacility(
   id: string,
   facility: { kind: "eye" | "optical"; key: string } | null,
