@@ -26,6 +26,7 @@ import {
   stillGranted,
   type DirHandle,
 } from "../../lib/axial_import/folder";
+import { dupAction } from "../../lib/axial_import/dup";
 
 const SCAN_MS = 10_000;
 
@@ -92,8 +93,6 @@ function savePref(k: string, v: string) {
 type Outcome = "saved" | "replaced" | "skipped";
 type SavedLog = { key: string; reg: string; date: string; od: string; os: string; at: Date; what: Outcome };
 
-// DB 가 real(float32)이라 23.66 이 23.659999 로 온다.
-const sameAl = (a: number | null, b: number) => a != null && Math.abs(a - b) < 0.005;
 
 function canSave(x: Item) {
   return x.status === "ready" && !!x.patientId && !!x.date && !!x.instrumentId && validAl(x.od) && validAl(x.os);
@@ -313,21 +312,18 @@ export default function AutoImportPanel({ slot }: {
       let existing = how === "replace" ? x.existing : undefined;
       if (!existing) {
         const detail = await getPatientDetail(x.patientId);
-        const m = (detail?.measurement ?? []).find(
+        existing = (detail?.measurement ?? []).find(
           (v: { date: string }) => String(v.date).slice(0, 10) === x.date,
-        ) as { id: string; od: number | null; os: number | null } | undefined;
-        if (m) {
-          if (sameAl(m.od, body.od) && sameAl(m.os, body.os)) return await finish("skipped");
-          existing = { id: m.id, od: m.od, os: m.os };
-          if (how === "manual" || (how === "auto" && latest.current.dupMode === "skip")) {
-            if (how === "auto") return await finish("skipped");
-            update(x.key, { status: "ready", existing });
-            return null;
-          }
-        }
+        ) as Item["existing"];
       }
-      if (existing) {
-        await updateMeasurement(existing.id, body);
+      const act = dupAction(existing, body, how, latest.current.dupMode);
+      if (act === "skip") return await finish("skipped");
+      if (act === "ask") {
+        update(x.key, { status: "ready", existing: { id: existing!.id, od: existing!.od, os: existing!.os } });
+        return null;
+      }
+      if (act === "replace") {
+        await updateMeasurement(existing!.id, body);
         return await finish("replaced");
       }
       await registerMeasurement({ patient_id: x.patientId, ...body });

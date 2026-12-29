@@ -1,6 +1,7 @@
 // 실행: node scripts/axial_parse.test.ts  (Node 23.6+ 는 TS 타입을 그냥 벗겨 실행한다)
 // 결과지 텍스트는 공개된 장비 출력물 형식을 흉내 낸 것. 실제 샘플이 오면 여기에 추가한다.
 import assert from "node:assert/strict";
+import { dupAction } from "../src/lib/axial_import/dup.ts";
 import { findProfile, foldCandidates, foldRegNo, instrumentMatcher, normalizeRegNo, parseAxialReport, pickRegNo } from "../src/lib/axial_import/parse.ts";
 
 const cases: [string, string, ReturnType<typeof parseAxialReport>][] = [
@@ -193,5 +194,20 @@ assert.deepEqual(findProfile(MYAH_BRACKET), { dob: "2018-01-01", sex: "male" });
 assert.equal(parseAxialReport("ID | 2026/12/23\nAL: 24.00 mm")?.regNo, null);
 assert.equal(parseAxialReport("ID: 2026/12/23\nAL: 24.00 mm")?.regNo, null);
 assert.equal(parseAxialReport("ID (A-102938)\nAL: 24.00 mm")?.regNo, "A-102938");
+
+// 같은 날 측정 처리
+{
+  const had = { od: 24.309999465942383, os: 24.1200008392334 }; // float32 로 돌아온 값
+  const diff = { od: 24.3, os: 24.11 };
+  assert.equal(dupAction(undefined, diff, "auto", "skip"), "save");
+  assert.equal(dupAction(had, { od: 24.31, os: 24.12 }, "auto", "replace"), "skip"); // 같은 값은 설정과 상관없이
+  assert.equal(dupAction(had, { od: 24.31, os: 24.12 }, "manual", "skip"), "skip");
+  assert.equal(dupAction(had, diff, "auto", "skip"), "skip"); // 건너뛰기: 기존 값 유지
+  assert.equal(dupAction(had, diff, "auto", "replace"), "replace");
+  assert.equal(dupAction(had, diff, "manual", "replace"), "ask"); // 손으로는 늘 묻는다
+  assert.equal(dupAction(had, diff, "replace", "skip"), "replace");
+  assert.equal(dupAction({ od: null, os: 24.12 }, { od: 24.31, os: 24.12 }, "auto", "skip"), "skip"); // 한쪽만 있던 줄
+  assert.equal(dupAction({ od: null, os: 24.12 }, { od: 24.31, os: 24.12 }, "manual", "skip"), "ask");
+}
 
 console.log("axial_parse: ok");
