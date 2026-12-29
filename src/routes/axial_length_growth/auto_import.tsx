@@ -50,6 +50,8 @@ type Item = {
   /** 신규 환자 등록 창을 채울 값(결과지에서 읽음, 못 읽으면 ""). */
   dob: string;
   sex: "male" | "female" | "";
+  /** 결과지에서 장비를 못 알아봐 기본 장비를 채웠다 - 자동 저장 안 하고 확인을 기다린다. */
+  guessedDevice?: boolean;
   /** 같은 날 이미 있는 측정(값이 다름) - 바꿀지 건너뛸지 고른다. */
   existing?: { id: string; od: number | null; os: number | null };
 };
@@ -190,6 +192,7 @@ export default function AutoImportPanel({ slot }: {
         dob: profile.dob ?? "",
         sex: profile.sex ?? "",
         ...(instrument ? { instrumentId: instrument.id } : {}),
+        guessedDevice: !instrument,
         ...matchPatient(latest.current.patients, regNo),
         date: report.date ?? item.date,
         od: report.od?.toString() ?? "",
@@ -198,9 +201,9 @@ export default function AutoImportPanel({ slot }: {
       update(key, ready);
       // 자동 저장: 병록번호가 정확히 한 명과 맞고(추천은 아님) 값이 다 정상일 때만.
       // 같은 날 측정이 이미 있으면 값이 같을 땐 건너뛰고, 다르면 설정(건너뛰기/바꾸기)대로 한다.
-      // 검사일을 결과지에서 못 읽어 파일 날짜로 채운 경우는 사람이 확인한다.
+      // 검사일이나 장비를 결과지에서 못 읽어 짐작으로 채운 경우는 사람이 확인한다.
       const next = { ...item, ...ready } as Item;
-      if (latest.current.autoSave && report.date && canSave(next)) {
+      if (latest.current.autoSave && report.date && instrument && canSave(next)) {
         // 한꺼번에 들어온 파일(같은 검사의 PDF·JPG 등)이 동시에 '같은 날 측정 없음'을 보고 두 번 저장하지 않게
         // 자동 저장은 하나씩 차례로 한다.
         const run = autoChain.current.then(() => confirm(next, "auto"));
@@ -367,7 +370,7 @@ export default function AutoImportPanel({ slot }: {
     if (!cur) return;
     const next = { ...cur, regNo: reg, patientId: p?.id ?? "", existing: undefined, error: undefined };
     update(key, { regNo: reg, patientId: next.patientId, existing: undefined, error: undefined });
-    if (canSave(next)) await confirm(next);
+    if (canSave(next) && !next.guessedDevice) await confirm(next);
   }
 
   async function skip(x: Item) {
@@ -424,7 +427,7 @@ export default function AutoImportPanel({ slot }: {
               <GhostButton onClick={disconnect}>{t("연결 해제", "Disconnect")}</GhostButton>
             </>
           )}
-          <AutoLabel title={t("병록번호가 정확히 맞는 기존 환자는 확인 없이 바로 저장합니다. 번호가 애매하거나 값이 이상하면 지금처럼 확인을 기다립니다.",
+          <AutoLabel title={t("병록번호가 정확히 맞는 기존 환자는 확인 없이 바로 저장합니다. 번호가 애매하거나, 값이 이상하거나, 장비를 결과지에서 못 읽으면 확인을 기다립니다.",
             "Saves without confirmation when the registration # matches exactly one patient and values look valid.")}>
             <input type="checkbox" checked={autoSave} onChange={(e) => toggleAuto(e.target.checked)} />
             {t("자동 저장", "Auto-save")}
@@ -539,10 +542,15 @@ export default function AutoImportPanel({ slot }: {
                       </td>
                       <td>
                         <select value={x.instrumentId} disabled={busy}
-                          onChange={(e) => update(x.key, { instrumentId: e.target.value })}>
+                          onChange={(e) => update(x.key, { instrumentId: e.target.value, guessedDevice: false })}>
                           <option value="">{t("장비 선택", "Select")}</option>
                           {instruments.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
                         </select>
+                        {x.guessedDevice && (
+                          <Muted style={{ display: "block", fontSize: 12 }}>
+                            {t("결과지에서 장비를 못 읽어 기본 장비를 넣었습니다", "Device not read; default filled in")}
+                          </Muted>
+                        )}
                       </td>
                     </>
                   )}
@@ -575,7 +583,7 @@ export default function AutoImportPanel({ slot }: {
         <NewPatientDialog
           item={newFor}
           onClose={() => setNewFor(null)}
-          saveAfter={canSave({ ...newFor, patientId: "-" })}
+          saveAfter={canSave({ ...newFor, patientId: "-" }) && !newFor.guessedDevice}
           onCreated={async (reg) => { const key = newFor.key; setNewFor(null); await onPatientCreated(key, reg); }}
         />
       )}

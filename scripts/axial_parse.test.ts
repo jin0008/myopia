@@ -160,7 +160,27 @@ assert.equal(pickRegNo("20261223", "IMG_0001.jpg"), "20261223");
 // 결과지 글자로 장비를 알아본다: MYAH → 목록의 "MYAH or Aladdin". 모르는 장비는 null(기본 장비 그대로).
 assert.ok(instrumentMatcher(MYAH_MAP)?.test("MYAH or Aladdin"));
 assert.equal(instrumentMatcher(MYAH_MAP)?.test("IOL-Master 700"), false);
-assert.equal(instrumentMatcher("ZEISS IOLMaster 700  Biometry\nAL: 24.31 mm"), null);
+// 장비 알아보기: 결과지 글자 → 운영 장비 목록에서 정확히 하나
+{
+  const NAMES = ["IOL-Master 500", "IOL-Master 700", "AL-scan", "MYAH or Aladdin", "Myopia Master", "Lenstar Myopia", "ARGOS", "HBM-1", "A-scan"];
+  const pick = (text: string) => {
+    const m = instrumentMatcher(text);
+    const hits = m ? NAMES.filter((n) => m.test(n)) : [];
+    assert.ok(hits.length <= 1, text);
+    return hits[0] ?? null;
+  };
+  assert.equal(pick("ZEISS IOLMaster 700  Biometry\nAL: 24.31 mm"), "IOL-Master 700");
+  assert.equal(pick("IOL Master 7OO"), "IOL-Master 700");
+  assert.equal(pick("Carl Zeiss IOLMaster 500 V.7.7"), "IOL-Master 500");
+  assert.equal(pick("IOLMaster Advanced Technology"), null);
+  assert.equal(pick("HAAG-STREIT LENSTAR LS 900"), "Lenstar Myopia");
+  assert.equal(pick("ALCON ARGOS Biometer"), "ARGOS");
+  assert.equal(pick("NIDEK AL-Scan"), "AL-scan");
+  assert.equal(pick("AL scan result"), null);
+  assert.equal(pick("OCULUS Myopia Master"), "Myopia Master");
+  assert.equal(pick("Topcon Aladdin"), "MYAH or Aladdin");
+  assert.equal(pick("Axial length\nOD AL 24.31"), null);
+}
 
 // 리뷰 반영: 라벨과 값 사이 빈 줄, 이미 찬 눈의 두 번째 AL 줄 다음 줄, 붙어 읽힌 TOPCONMYAH.
 assert.deepEqual(parseAxialReport("ID 1\nAL (mm) | AL (mm)\n\n24.10 mm (0.01) | 24.30 mm (0.02)"), {
