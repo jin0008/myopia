@@ -227,7 +227,7 @@ export default function AutoImportPanel({ slot }: {
       .catch(console.error);
   }, [supported]);
 
-  // 10초마다 훑기 (환자 목록이 있어야 매칭이 된다)
+  // 10초마다 + 탭을 다시 볼 때 훑기 (환자 목록이 있어야 매칭이 된다)
   const patientsReady = patientQuery.isSuccess && instrumentQuery.isSuccess;
   useEffect(() => {
     if (!folder?.granted || !patientsReady) return;
@@ -260,7 +260,13 @@ export default function AutoImportPanel({ slot }: {
     };
     scan();
     const id = setInterval(scan, SCAN_MS);
-    return () => clearInterval(id);
+    // 뒤에 있던 탭은 크롬이 타이머를 1분 정도로 늦추니, 다시 보는 순간 바로 한 번 읽는다.
+    const onShow = () => { if (document.visibilityState === "visible") scan(); };
+    document.addEventListener("visibilitychange", onShow);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onShow);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [folder, patientsReady, range]);
 
