@@ -5,7 +5,7 @@ import { useContext, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createPortal } from "react-dom";
 import { Link } from "react-router";
-import styled from "styled-components";
+import styled, { css } from "styled-components";
 import { Dialog, DialogActions, DialogContent, DialogTitle } from "@mui/material";
 import { UserContext } from "../../App";
 import { getPatientDetail, getPatients, registerPatient } from "../../api/patient";
@@ -389,6 +389,14 @@ export default function AutoImportPanel({ slot }: {
   const regOf = (id?: string) => patients.find((p) => p.id === id)?.registration_number;
 
   if (!slot) {
+    // 크롬을 다시 켜면 폴더 권한을 다시 물어야 한다. 환자 목록이 아닌 화면에서도 알아야 읽기가 멈춘 줄 안다.
+    if (folder && !folder.granted) {
+      return (
+        <AlertBadge type="button" onClick={regrant}>
+          {t("안축장 결과 폴더를 다시 허용해 주세요", "Allow the axial results folder again")}
+        </AlertBadge>
+      );
+    }
     const waiting = items.filter((x) => x.status === "ready" || x.status === "error").length;
     return waiting > 0 ? (
       <Badge to="/axial_length_growth/healthcare_professional">
@@ -693,7 +701,7 @@ const Form = styled.div`
   input, select { height: 40px; padding: 0 10px; font-size: 16px; border: 1px solid #d0d0d5; border-radius: 8px; color: #1d1d1f; }
 `;
 
-const Badge = styled(Link)`
+const badgeCss = css`
   position: fixed;
   right: 20px;
   bottom: 20px;
@@ -706,6 +714,13 @@ const Badge = styled(Link)`
   font-weight: 600;
   text-decoration: none;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+`;
+const Badge = styled(Link)`${badgeCss}`;
+const AlertBadge = styled.button`
+  ${badgeCss}
+  border: 0;
+  cursor: pointer;
+  background: #d93025;
 `;
 
 const Panel = styled.div<{ $over: boolean }>`

@@ -42,7 +42,8 @@ export async function extractText(file: File): Promise<string> {
     const canvas = document.createElement("canvas");
     canvas.width = viewport.width;
     canvas.height = viewport.height;
-    await page.render({ canvas, viewport }).promise;
+    // 화면용 그리기는 requestAnimationFrame 을 써서, 안 보는 탭에선 멈춘다. 인쇄용은 안 쓴다.
+    await page.render({ canvas, viewport, intent: "print" }).promise;
     return await ocrText(canvas);
   } finally {
     task.destroy();
