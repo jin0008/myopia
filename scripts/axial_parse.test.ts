@@ -171,6 +171,8 @@ assert.equal(instrumentMatcher(MYAH_MAP)?.test("IOL-Master 700"), false);
   };
   assert.equal(pick("ZEISS IOLMaster 700  Biometry\nAL: 24.31 mm"), "IOL-Master 700");
   assert.equal(pick("IOL Master 7OO"), "IOL-Master 700");
+  assert.equal(pick("I0LMaster 500 Composite"), "IOL-Master 500"); // 03번 실제 OCR 결과
+  assert.equal(pick("lOLMaster 700"), "IOL-Master 700");
   assert.equal(pick("Carl Zeiss IOLMaster 500 V.7.7"), "IOL-Master 500");
   assert.equal(pick("IOLMaster Advanced Technology"), null);
   assert.equal(pick("HAAG-STREIT LENSTAR LS 900"), "Lenstar Myopia");

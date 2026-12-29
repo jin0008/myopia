@@ -191,8 +191,9 @@ export function pickRegNo(ocr: string | null, fileName: string): string | null {
 // ponytail: 결과지에 모델명이 찍히는 장비만. HBM-1·A-scan 은 결과지 모양을 몰라 뺐다, 샘플이 오면 한 줄씩.
 const DEVICES: [text: RegExp, name: RegExp][] = [
   [/MYAH|Aladdin/i, /myah/i], // OCR 이 TOPCONMYAH 처럼 붙여 읽기도 한다
-  [/IOL\s*-?\s*Master\s*-?\s*7[0O]{2}/i, /^iol-master 700$/i],
-  [/IOL\s*-?\s*Master\s*-?\s*5[0O]{2}/i, /^iol-master 500$/i], // 숫자 없는 "IOLMaster" 는 모름
+  // OCR 이 IOL 을 I0L·lOL 로 읽는다(시험 이미지 03번)
+  [/[I1l][O0]L\s*-?\s*Master\s*-?\s*7[0O]{2}/i, /^iol-master 700$/i],
+  [/[I1l][O0]L\s*-?\s*Master\s*-?\s*5[0O]{2}/i, /^iol-master 500$/i], // 숫자 없는 "IOLMaster" 는 모름
   [/Lenstar/i, /^lenstar/i],
   [/ARGOS/i, /^argos$/i],
   [/\bAL\s*-\s*Scan\b|NIDEK/i, /^al-scan$/i], // 하이픈 없는 "AL scan" 은 다른 결과지 머리말일 수 있다
