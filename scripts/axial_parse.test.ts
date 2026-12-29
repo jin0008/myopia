@@ -1,6 +1,7 @@
 // 실행: node scripts/axial_parse.test.ts  (Node 23.6+ 는 TS 타입을 그냥 벗겨 실행한다)
 // 결과지 텍스트는 공개된 장비 출력물 형식을 흉내 낸 것. 실제 샘플이 오면 여기에 추가한다.
 import assert from "node:assert/strict";
+import { dupAction } from "../src/lib/axial_import/dup.ts";
 import { findProfile, foldCandidates, foldRegNo, instrumentMatcher, normalizeRegNo, parseAxialReport, pickRegNo } from "../src/lib/axial_import/parse.ts";
 
 const cases: [string, string, ReturnType<typeof parseAxialReport>][] = [
@@ -159,7 +160,29 @@ assert.equal(pickRegNo("20261223", "IMG_0001.jpg"), "20261223");
 // 결과지 글자로 장비를 알아본다: MYAH → 목록의 "MYAH or Aladdin". 모르는 장비는 null(기본 장비 그대로).
 assert.ok(instrumentMatcher(MYAH_MAP)?.test("MYAH or Aladdin"));
 assert.equal(instrumentMatcher(MYAH_MAP)?.test("IOL-Master 700"), false);
-assert.equal(instrumentMatcher("ZEISS IOLMaster 700  Biometry\nAL: 24.31 mm"), null);
+// 장비 알아보기: 결과지 글자 → 운영 장비 목록에서 정확히 하나
+{
+  const NAMES = ["IOL-Master 500", "IOL-Master 700", "AL-scan", "MYAH or Aladdin", "Myopia Master", "Lenstar Myopia", "ARGOS", "HBM-1", "A-scan"];
+  const pick = (text: string) => {
+    const m = instrumentMatcher(text);
+    const hits = m ? NAMES.filter((n) => m.test(n)) : [];
+    assert.ok(hits.length <= 1, text);
+    return hits[0] ?? null;
+  };
+  assert.equal(pick("ZEISS IOLMaster 700  Biometry\nAL: 24.31 mm"), "IOL-Master 700");
+  assert.equal(pick("IOL Master 7OO"), "IOL-Master 700");
+  assert.equal(pick("I0LMaster 500 Composite"), "IOL-Master 500"); // 03번 실제 OCR 결과
+  assert.equal(pick("lOLMaster 700"), "IOL-Master 700");
+  assert.equal(pick("Carl Zeiss IOLMaster 500 V.7.7"), "IOL-Master 500");
+  assert.equal(pick("IOLMaster Advanced Technology"), null);
+  assert.equal(pick("HAAG-STREIT LENSTAR LS 900"), "Lenstar Myopia");
+  assert.equal(pick("ALCON ARGOS Biometer"), "ARGOS");
+  assert.equal(pick("NIDEK AL-Scan"), "AL-scan");
+  assert.equal(pick("AL scan result"), null);
+  assert.equal(pick("OCULUS Myopia Master"), "Myopia Master");
+  assert.equal(pick("Topcon Aladdin"), "MYAH or Aladdin");
+  assert.equal(pick("Axial length\nOD AL 24.31"), null);
+}
 
 // 리뷰 반영: 라벨과 값 사이 빈 줄, 이미 찬 눈의 두 번째 AL 줄 다음 줄, 붙어 읽힌 TOPCONMYAH.
 assert.deepEqual(parseAxialReport("ID 1\nAL (mm) | AL (mm)\n\n24.10 mm (0.01) | 24.30 mm (0.02)"), {
@@ -193,5 +216,20 @@ assert.deepEqual(findProfile(MYAH_BRACKET), { dob: "2018-01-01", sex: "male" });
 assert.equal(parseAxialReport("ID | 2026/12/23\nAL: 24.00 mm")?.regNo, null);
 assert.equal(parseAxialReport("ID: 2026/12/23\nAL: 24.00 mm")?.regNo, null);
 assert.equal(parseAxialReport("ID (A-102938)\nAL: 24.00 mm")?.regNo, "A-102938");
+
+// 같은 날 측정 처리
+{
+  const had = { od: 24.309999465942383, os: 24.1200008392334 }; // float32 로 돌아온 값
+  const diff = { od: 24.3, os: 24.11 };
+  assert.equal(dupAction(undefined, diff, "auto", "skip"), "save");
+  assert.equal(dupAction(had, { od: 24.31, os: 24.12 }, "auto", "replace"), "skip"); // 같은 값은 설정과 상관없이
+  assert.equal(dupAction(had, { od: 24.31, os: 24.12 }, "manual", "skip"), "skip");
+  assert.equal(dupAction(had, diff, "auto", "skip"), "skip"); // 건너뛰기: 기존 값 유지
+  assert.equal(dupAction(had, diff, "auto", "replace"), "replace");
+  assert.equal(dupAction(had, diff, "manual", "replace"), "ask"); // 손으로는 늘 묻는다
+  assert.equal(dupAction(had, diff, "replace", "skip"), "replace");
+  assert.equal(dupAction({ od: null, os: 24.12 }, { od: 24.31, os: 24.12 }, "auto", "skip"), "skip"); // 한쪽만 있던 줄
+  assert.equal(dupAction({ od: null, os: 24.12 }, { od: 24.31, os: 24.12 }, "manual", "skip"), "ask");
+}
 
 console.log("axial_parse: ok");

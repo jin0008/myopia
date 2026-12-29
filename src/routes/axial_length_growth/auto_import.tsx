@@ -10,7 +10,7 @@ import { Dialog, DialogActions, DialogContent, DialogTitle } from "@mui/material
 import { UserContext } from "../../App";
 import { getPatientDetail, getPatients, registerPatient } from "../../api/patient";
 import { getEthnicityList, getInstrumentList } from "../../api/static";
-import { registerMeasurement } from "../../api/measurement";
+import { registerMeasurement, updateMeasurement } from "../../api/measurement";
 import { PrimaryButton } from "../../components/button";
 import { useLanguage } from "../../lib/language_context";
 import { findProfile, foldCandidates, foldRegNo, instrumentMatcher, normalizeRegNo, parseAxialReport, pickRegNo } from "../../lib/axial_import/parse";
@@ -26,6 +26,7 @@ import {
   stillGranted,
   type DirHandle,
 } from "../../lib/axial_import/folder";
+import { dupAction } from "../../lib/axial_import/dup";
 
 const SCAN_MS = 10_000;
 
@@ -49,8 +50,10 @@ type Item = {
   /** 신규 환자 등록 창을 채울 값(결과지에서 읽음, 못 읽으면 ""). */
   dob: string;
   sex: "male" | "female" | "";
-  /** 같은 날 측정이 이미 있다는 경고를 본 뒤 - 다음 확인은 그대로 저장. */
-  dupWarned?: boolean;
+  /** 결과지에서 장비를 못 알아봐 기본 장비를 채웠다 - 자동 저장 안 하고 확인을 기다린다. */
+  guessedDevice?: boolean;
+  /** 같은 날 이미 있는 측정(값이 다름) - 바꿀지 건너뛸지 고른다. */
+  existing?: { id: string; od: number | null; os: number | null };
 };
 
 function localDate(ms: number) {
@@ -79,8 +82,19 @@ const AUTO_KEY = "axial_auto_save";
 function loadAuto() {
   try { return localStorage.getItem(AUTO_KEY) === "1"; } catch { return false; }
 }
+// 불러올 기간(recent: 최상위 최근 7일, all: 하위 폴더까지 전부)과 자동 저장 중 같은 날 값이 다를 때(skip/replace).
+const RANGE_KEY = "axial_range";
+const DUP_KEY = "axial_dup";
+function loadPref<T extends string>(k: string, d: T, other: T): T {
+  try { return localStorage.getItem(k) === other ? other : d; } catch { return d; }
+}
+function savePref(k: string, v: string) {
+  try { localStorage.setItem(k, v); } catch { /* 저장 못 해도 이번 화면에선 적용 */ }
+}
 
-type SavedLog = { key: string; reg: string; date: string; od: string; os: string; at: Date };
+type Outcome = "saved" | "replaced" | "skipped";
+type SavedLog = { key: string; reg: string; date: string; od: string; os: string; at: Date; what: Outcome };
+
 
 function canSave(x: Item) {
   return x.status === "ready" && !!x.patientId && !!x.date && !!x.instrumentId && validAl(x.od) && validAl(x.os);
@@ -127,12 +141,14 @@ export default function AutoImportPanel({ slot }: {
   /** 신규 환자 등록 창을 연 줄 */
   const [newFor, setNewFor] = useState<Item | null>(null);
   const [autoSave, setAutoSave] = useState(loadAuto);
+  const [range, setRange] = useState(() => loadPref(RANGE_KEY, "recent", "all"));
+  const [dupMode, setDupMode] = useState(() => loadPref(DUP_KEY, "skip", "replace"));
   /** 자동 저장한 것 - 줄이 바로 사라지니 무엇이 들어갔는지 여기서 확인한다. */
   const [savedLog, setSavedLog] = useState<SavedLog[]>([]);
   const autoChain = useRef<Promise<void>>(Promise.resolve());
   const inProgress = useRef(new Set<string>());
-  const latest = useRef({ patients, defaultInstrument, instruments, items, autoSave });
-  latest.current = { patients, defaultInstrument, instruments, items, autoSave };
+  const latest = useRef({ patients, defaultInstrument, instruments, items, autoSave, dupMode });
+  latest.current = { patients, defaultInstrument, instruments, items, autoSave, dupMode };
   const supported = folderSupported();
 
   const update = (key: string, patch: Partial<Item>) =>
@@ -176,6 +192,7 @@ export default function AutoImportPanel({ slot }: {
         dob: profile.dob ?? "",
         sex: profile.sex ?? "",
         ...(instrument ? { instrumentId: instrument.id } : {}),
+        guessedDevice: !instrument,
         ...matchPatient(latest.current.patients, regNo),
         date: report.date ?? item.date,
         od: report.od?.toString() ?? "",
@@ -183,16 +200,17 @@ export default function AutoImportPanel({ slot }: {
       };
       update(key, ready);
       // 자동 저장: 병록번호가 정확히 한 명과 맞고(추천은 아님) 값이 다 정상일 때만.
-      // 같은 날 측정이 이미 있으면 confirm 이 멈추고 경고를 띄운다(두 번 저장 안 됨).
-      // 검사일을 결과지에서 못 읽어 파일 날짜로 채운 경우는 사람이 확인한다.
+      // 같은 날 측정이 이미 있으면 값이 같을 땐 건너뛰고, 다르면 설정(건너뛰기/바꾸기)대로 한다.
+      // 검사일이나 장비를 결과지에서 못 읽어 짐작으로 채운 경우는 사람이 확인한다.
       const next = { ...item, ...ready } as Item;
-      if (latest.current.autoSave && report.date && canSave(next)) {
+      if (latest.current.autoSave && report.date && instrument && canSave(next)) {
         // 한꺼번에 들어온 파일(같은 검사의 PDF·JPG 등)이 동시에 '같은 날 측정 없음'을 보고 두 번 저장하지 않게
         // 자동 저장은 하나씩 차례로 한다.
-        const run = autoChain.current.then(() => confirm(next));
+        const run = autoChain.current.then(() => confirm(next, "auto"));
         autoChain.current = run.then(() => undefined, () => undefined);
-        if (await run) {
-          setSavedLog((xs) => [{ key, reg: regNo ?? "", date: next.date, od: next.od, os: next.os, at: new Date() }, ...xs].slice(0, 10));
+        const what = await run;
+        if (what) {
+          setSavedLog((xs) => [{ key, reg: regNo ?? "", date: next.date, od: next.od, os: next.os, at: new Date(), what }, ...xs].slice(0, 10));
         }
       }
     } catch (e) {
@@ -219,7 +237,7 @@ export default function AutoImportPanel({ slot }: {
       running = true;
       try {
         // 확인을 기다리는 줄의 파일도 다시 나오므로 이미 올라온 것은 뺀다.
-        const files = (await listNewFiles(folder.handle)).filter((f) => !inProgress.current.has(fileKey(f)));
+        const files = (await listNewFiles(folder.handle, range === "all")).filter((f) => !inProgress.current.has(fileKey(f)));
         // 다른 PC 에서 방금 등록한 환자도 맞추도록, 새 파일이 있을 때만 목록을 새로 받는다
         // (한 검사의 여러 파일이 한꺼번에 와도 30초 안에는 한 번만).
         if (files.length) {
@@ -244,7 +262,7 @@ export default function AutoImportPanel({ slot }: {
     const id = setInterval(scan, SCAN_MS);
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [folder, patientsReady]);
+  }, [folder, patientsReady, range]);
 
   // 환자를 새로 등록하면 못 찾았던 줄을 다시 맞춰 본다.
   useEffect(() => {
@@ -280,37 +298,48 @@ export default function AutoImportPanel({ slot }: {
     setLastScan(null);
   }
 
-  /** 저장했으면 true */
-  async function confirm(x: Item): Promise<boolean> {
+  /**
+   * 저장·바꿈·건너뜀이면 그 결과, 사람이 골라야 하거나 실패하면 null.
+   * manual: 같은 날 값이 다르면 기존 값을 보여 주고 멈춘다. auto: 설정대로 처리. replace: 보여 준 기존 값을 바꾼다.
+   */
+  async function confirm(x: Item, how: "manual" | "auto" | "replace" = "manual"): Promise<Outcome | null> {
     update(x.key, { status: "saving" });
-    try {
-      if (!x.dupWarned) {
-        const detail = await getPatientDetail(x.patientId);
-        const dup = (detail?.measurement ?? []).some(
-          (m: { date: string }) => String(m.date).slice(0, 10) === x.date,
-        );
-        if (dup) {
-          update(x.key, { status: "ready", dupWarned: true });
-          return false;
-        }
-      }
-      await registerMeasurement({
-        patient_id: x.patientId,
-        date: x.date,
-        instrument_id: x.instrumentId,
-        od: Number(x.od),
-        os: Number(x.os),
-      });
+    const finish = async (what: Outcome) => {
       if (x.fromFolder) await markDone(x.key);
       remove(x.key);
-      queryClient.invalidateQueries({ queryKey: ["patient", x.patientId] });
-      return true;
+      if (what !== "skipped") queryClient.invalidateQueries({ queryKey: ["patient", x.patientId] });
+      return what;
+    };
+    try {
+      const body = { date: x.date, instrument_id: x.instrumentId, od: Number(x.od), os: Number(x.os) };
+      let existing = how === "replace" ? x.existing : undefined;
+      if (!existing) {
+        const detail = await getPatientDetail(x.patientId);
+        existing = (detail?.measurement ?? []).find(
+          (v: { date: string }) => String(v.date).slice(0, 10) === x.date,
+        ) as Item["existing"];
+      }
+      const act = dupAction(existing, body, how, latest.current.dupMode);
+      if (act === "skip") return await finish("skipped");
+      if (act === "ask") {
+        update(x.key, { status: "ready", existing: { id: existing!.id, od: existing!.od, os: existing!.os } });
+        return null;
+      }
+      if (act === "replace") {
+        await updateMeasurement(existing!.id, body);
+        return await finish("replaced");
+      }
+      await registerMeasurement({ patient_id: x.patientId, ...body });
+      return await finish("saved");
     } catch (e) {
       console.error(e);
       update(x.key, { status: "ready", error: t("저장하지 못했습니다", "Could not save") });
-      return false;
+      return null;
     }
   }
+
+  function pickRange(v: "recent" | "all") { setRange(v); savePref(RANGE_KEY, v); }
+  function pickDup(v: "skip" | "replace") { setDupMode(v); savePref(DUP_KEY, v); }
 
   function toggleAuto(on: boolean) {
     setAutoSave(on);
@@ -339,9 +368,9 @@ export default function AutoImportPanel({ slot }: {
     // 네트워크를 기다리는 사이 줄이 바뀌었을 수 있어 최신 줄로 판단한다.
     const cur = latest.current.items.find((i) => i.key === key);
     if (!cur) return;
-    const next = { ...cur, regNo: reg, patientId: p?.id ?? "", dupWarned: false, error: undefined };
-    update(key, { regNo: reg, patientId: next.patientId, dupWarned: false, error: undefined });
-    if (canSave(next)) await confirm(next);
+    const next = { ...cur, regNo: reg, patientId: p?.id ?? "", existing: undefined, error: undefined };
+    update(key, { regNo: reg, patientId: next.patientId, existing: undefined, error: undefined });
+    if (canSave(next) && !next.guessedDevice) await confirm(next);
   }
 
   async function skip(x: Item) {
@@ -398,11 +427,31 @@ export default function AutoImportPanel({ slot }: {
               <GhostButton onClick={disconnect}>{t("연결 해제", "Disconnect")}</GhostButton>
             </>
           )}
-          <AutoLabel title={t("병록번호가 정확히 맞는 기존 환자는 확인 없이 바로 저장합니다. 번호가 애매하거나 값이 이상하면 지금처럼 확인을 기다립니다.",
+          <AutoLabel title={t("병록번호가 정확히 맞는 기존 환자는 확인 없이 바로 저장합니다. 번호가 애매하거나, 값이 이상하거나, 장비를 결과지에서 못 읽으면 확인을 기다립니다.",
             "Saves without confirmation when the registration # matches exactly one patient and values look valid.")}>
             <input type="checkbox" checked={autoSave} onChange={(e) => toggleAuto(e.target.checked)} />
             {t("자동 저장", "Auto-save")}
           </AutoLabel>
+          {autoSave && (
+            <AutoLabel title={t("자동 저장 중 같은 날 측정이 이미 있고 값이 다를 때. 값이 같으면 늘 건너뜁니다.",
+              "When auto-saving and a different value already exists on that date. Identical values are always skipped.")}>
+              {t("같은 날 값이 있으면", "If date exists")}
+              <select value={dupMode} onChange={(e) => pickDup(e.target.value as "skip" | "replace")}>
+                <option value="skip">{t("건너뛰기", "Skip")}</option>
+                <option value="replace">{t("새 값으로 바꾸기", "Replace")}</option>
+              </select>
+            </AutoLabel>
+          )}
+          {folder && (
+            <AutoLabel title={t("과거 전체: 날짜 제한 없이 하위 폴더까지 읽습니다. 처음 한 번은 오래 걸립니다.",
+              "All past: reads every file including subfolders. The first pass takes a while.")}>
+              {t("불러올 기간", "Range")}
+              <select value={range} onChange={(e) => pickRange(e.target.value as "recent" | "all")}>
+                <option value="recent">{t("최근 7일", "Last 7 days")}</option>
+                <option value="all">{t("과거 전체 (하위 폴더 포함)", "All past (with subfolders)")}</option>
+              </select>
+            </AutoLabel>
+          )}
           <label>
             <PickLink>{t("파일 선택", "Choose files")}</PickLink>
             <input type="file" multiple accept=".jpg,.jpeg,.png,.pdf" hidden
@@ -415,7 +464,9 @@ export default function AutoImportPanel({ slot }: {
         <SavedList>
           {savedLog.map((l) => (
             <li key={l.key + l.at.getTime()}>
-              {t("자동 저장", "Auto-saved")} {l.at.toLocaleTimeString()} · {l.reg} · {l.date} · OD {l.od} / OS {l.os}
+              {l.what === "saved" ? t("자동 저장", "Auto-saved")
+                : l.what === "replaced" ? t("기존 값 바꿈", "Replaced")
+                : t("이미 있어 건너뜀", "Skipped (exists)")} {l.at.toLocaleTimeString()} · {l.reg} · {l.date} · OD {l.od} / OS {l.os}
             </li>
           ))}
         </SavedList>
@@ -455,7 +506,7 @@ export default function AutoImportPanel({ slot }: {
                     <>
                       <td>
                         <select value={x.patientId} disabled={busy}
-                          onChange={(e) => update(x.key, { patientId: e.target.value, dupWarned: false })}>
+                          onChange={(e) => update(x.key, { patientId: e.target.value, existing: undefined })}>
                           <option value="">{t("환자 선택", "Select patient")}{x.regNo ? ` (${x.regNo})` : ""}</option>
                           {patients.map((p) => <option key={p.id} value={p.id}>{p.registration_number}</option>)}
                         </select>
@@ -465,7 +516,7 @@ export default function AutoImportPanel({ slot }: {
                         </Muted>
                         {!x.patientId && x.suggestId ? (
                           <SuggestBtn type="button" disabled={busy}
-                            onClick={() => update(x.key, { patientId: x.suggestId!, dupWarned: false })}>
+                            onClick={() => update(x.key, { patientId: x.suggestId!, existing: undefined })}>
                             {t(`비슷한 번호: ${regOf(x.suggestId)} 선택`, `Similar: ${regOf(x.suggestId)} — select`)}
                           </SuggestBtn>
                         ) : !x.patientId && (
@@ -479,7 +530,7 @@ export default function AutoImportPanel({ slot }: {
                       </td>
                       <td>
                         <input type="date" value={x.date} disabled={busy}
-                          onChange={(e) => update(x.key, { date: e.target.value, dupWarned: false })} />
+                          onChange={(e) => update(x.key, { date: e.target.value, existing: undefined })} />
                       </td>
                       <td>
                         <NumIn value={x.od} disabled={busy} $bad={!validAl(x.od)}
@@ -491,25 +542,34 @@ export default function AutoImportPanel({ slot }: {
                       </td>
                       <td>
                         <select value={x.instrumentId} disabled={busy}
-                          onChange={(e) => update(x.key, { instrumentId: e.target.value })}>
+                          onChange={(e) => update(x.key, { instrumentId: e.target.value, guessedDevice: false })}>
                           <option value="">{t("장비 선택", "Select")}</option>
                           {instruments.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
                         </select>
+                        {x.guessedDevice && (
+                          <Muted style={{ display: "block", fontSize: 12 }}>
+                            {t("결과지에서 장비를 못 읽어 기본 장비를 넣었습니다", "Device not read; default filled in")}
+                          </Muted>
+                        )}
                       </td>
                     </>
                   )}
                   <td>
                     <Actions>
                       {x.status !== "reading" && x.status !== "error" && (
-                        <SmallButton disabled={!canSave(x)} onClick={() => confirm(x)}>
-                          {x.status === "saving" ? "…" : x.dupWarned ? t("그래도 저장", "Save anyway") : t("확인", "Confirm")}
+                        <SmallButton disabled={!canSave(x)} onClick={() => confirm(x, x.existing ? "replace" : "manual")}>
+                          {x.status === "saving" ? "…" : x.existing ? t("기존 값 바꾸기", "Replace") : t("확인", "Confirm")}
                         </SmallButton>
                       )}
                       <GhostButton disabled={busy} onClick={() => skip(x)}>
                         {t("건너뛰기", "Skip")}
                       </GhostButton>
                     </Actions>
-                    {x.dupWarned && <Warn>{t("이 날짜 측정이 이미 있습니다", "A measurement already exists on this date")}</Warn>}
+                    {x.existing && (
+                      <Warn>
+                        {t("이 날짜에 이미 있음", "Already on this date")}: OD {x.existing.od?.toFixed(2) ?? "-"} / OS {x.existing.os?.toFixed(2) ?? "-"}
+                      </Warn>
+                    )}
                     {x.status === "ready" && x.error && <Warn>{x.error}</Warn>}
                   </td>
                 </tr>
@@ -523,7 +583,7 @@ export default function AutoImportPanel({ slot }: {
         <NewPatientDialog
           item={newFor}
           onClose={() => setNewFor(null)}
-          saveAfter={canSave({ ...newFor, patientId: "-" })}
+          saveAfter={canSave({ ...newFor, patientId: "-" }) && !newFor.guessedDevice}
           onCreated={async (reg) => { const key = newFor.key; setNewFor(null); await onPatientCreated(key, reg); }}
         />
       )}
@@ -714,6 +774,7 @@ const AutoLabel = styled.label`
   color: #1d1d1f;
   cursor: pointer;
   input { width: 18px; height: 18px; accent-color: #00B167; }
+  select { height: 32px; border-radius: 6px; }
 `;
 const SavedList = styled.ul`
   margin: 0 0 12px;

@@ -13,6 +13,7 @@ type Picker = (o?: { mode?: "read"; id?: string }) => Promise<DirHandle>;
 
 const EXT = /\.(jpe?g|png|pdf)$/i;
 const RECENT_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_DEPTH = 3;
 
 export function folderSupported(): boolean {
   return typeof (window as unknown as { showDirectoryPicker?: Picker }).showDirectoryPicker === "function";
@@ -44,21 +45,32 @@ export function fileKey(f: File): string {
   return `${f.name}|${f.size}|${f.lastModified}`;
 }
 
-/** 폴더 최상위의 최근 7일 결과 파일 중 아직 끝내지 않은 것. */
-export async function listNewFiles(handle: DirHandle): Promise<File[]> {
+/**
+ * 아직 끝내지 않은 결과 파일. 기본은 폴더 최상위의 최근 7일,
+ * all 이면 날짜 제한 없이 하위 폴더까지(과거 결과 한꺼번에 넣기).
+ */
+export async function listNewFiles(handle: DirHandle, all = false): Promise<File[]> {
   const done = new Set(await doneKeys());
-  const since = Date.now() - RECENT_MS;
+  const since = all ? 0 : Date.now() - RECENT_MS;
   const out: File[] = [];
-  for await (const entry of handle.values()) {
-    if (entry.kind !== "file" || !EXT.test(entry.name)) continue;
-    try {
-      const file = await (entry as FileSystemFileHandle).getFile();
-      if (file.lastModified >= since && !done.has(fileKey(file))) out.push(file);
-    } catch (e) {
-      // PACS 전송 프로그램이 막 옮겼거나 장비가 아직 쓰는 중 - 이 파일만 다음에.
-      console.warn("axial import: skip", entry.name, e);
+  // ponytail: 10초마다 하위 폴더 전체를 다시 훑는다. 수만 개 폴더면 느려지니 그때 폴더별 마지막 시각을 기억.
+  const walk = async (dir: DirHandle, depth: number) => {
+    for await (const entry of dir.values()) {
+      if (entry.kind === "directory") {
+        if (all && depth < MAX_DEPTH) await walk(entry as DirHandle, depth + 1);
+        continue;
+      }
+      if (!EXT.test(entry.name)) continue;
+      try {
+        const file = await (entry as FileSystemFileHandle).getFile();
+        if (file.lastModified >= since && !done.has(fileKey(file))) out.push(file);
+      } catch (e) {
+        // PACS 전송 프로그램이 막 옮겼거나 장비가 아직 쓰는 중 - 이 파일만 다음에.
+        console.warn("axial import: skip", entry.name, e);
+      }
     }
-  }
+  };
+  await walk(handle, 0);
   return out.sort((a, b) => a.lastModified - b.lastModified);
 }
 
