@@ -404,8 +404,8 @@ export default function AutoImportPanel({ slot }: {
     <Dialog open={hint && !!folder?.granted} onClose={() => setHint(false)} fullWidth maxWidth="xs">
       <DialogTitle>{t("안축장 결과를 잠시 못 읽었습니다", "Axial results were paused")}</DialogTitle>
       <DialogContent>
-        <p>{t("창을 오래 안 보면 크롬이 이 탭을 멈춥니다. 밀린 결과는 지금 읽고 있습니다.",
-          "Chrome pauses tabs left in the background. Catching up now.")}</p>
+        <p>{t("창이 오래 비활성화되어 크롬이 이 탭을 멈췄습니다. 밀린 결과는 지금 읽고 있습니다.",
+          "Chrome paused this tab while it was inactive. Catching up now.")}</p>
         <p>{t("계속 읽게 하려면 크롬 설정 > 성능 > '항상 활성 상태로 유지할 사이트'에 ",
           "To keep it running: Chrome Settings > Performance > 'Always keep these sites active' > add ")}
           <b>{window.location.host}</b>{t("를 추가해 주세요.", ".")}</p>
