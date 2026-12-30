@@ -150,7 +150,6 @@ export default function AutoImportPanel({ slot }: {
   const [dupMode, setDupMode] = useState(() => loadPref(DUP_KEY, "skip", "replace"));
   /** 자동 저장한 것 - 줄이 바로 사라지니 무엇이 들어갔는지 여기서 확인한다. */
   const [savedLog, setSavedLog] = useState<SavedLog[]>([]);
-  const autoChain = useRef<Promise<void>>(Promise.resolve());
   const inProgress = useRef(new Set<string>());
   const latest = useRef({ patients, defaultInstrument, instruments, items, autoSave, dupMode });
   latest.current = { patients, defaultInstrument, instruments, items, autoSave, dupMode };
@@ -211,11 +210,10 @@ export default function AutoImportPanel({ slot }: {
       // 검사일이나 장비를 결과지에서 못 읽어 짐작으로 채운 경우는 사람이 확인한다.
       const next = { ...item, ...ready } as Item;
       if (latest.current.autoSave && report.date && instrument && canSave(next)) {
-        // 한꺼번에 들어온 파일(같은 검사의 PDF·JPG 등)이 동시에 '같은 날 측정 없음'을 보고 두 번 저장하지 않게
-        // 자동 저장은 하나씩 차례로 한다.
-        const run = autoChain.current.then(() => confirm(next, "auto"));
-        autoChain.current = run.then(() => undefined, () => undefined);
-        const what = await run;
+        // 한꺼번에 들어온 파일(같은 검사의 PDF·JPG 등)이나 같은 사이트를 연 다른 탭이 동시에
+        // '같은 날 측정 없음'을 보고 두 번 저장하지 않게, 자동 저장은 탭을 통틀어 하나씩 차례로 한다.
+        // 뒤에 선 쪽은 앞에서 저장한 값을 보고 '같은 값'으로 건너뛴다.
+        const what = await navigator.locks.request("axial-auto-save", () => confirm(next, "auto"));
         if (what) {
           setSavedLog((xs) => [{ key, reg: regNo ?? "", date: next.date, od: next.od, os: next.os, at: new Date(), what }, ...xs].slice(0, 10));
         }
