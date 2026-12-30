@@ -11,6 +11,8 @@ node_modules
 dist
 dist-ssr
 *.local
+# 로컬 OCR 시험(tesseract.js node)이 남기는 언어 데이터 - 앱은 public/ocr 의 .gz 를 쓴다
+/*.traineddata
 
 # Editor directories and files
 .vscode/*

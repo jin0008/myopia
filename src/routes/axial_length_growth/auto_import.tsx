@@ -5,7 +5,7 @@ import { useContext, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createPortal } from "react-dom";
 import { Link } from "react-router";
-import styled from "styled-components";
+import styled, { css } from "styled-components";
 import { Dialog, DialogActions, DialogContent, DialogTitle } from "@mui/material";
 import { UserContext } from "../../App";
 import { getPatientDetail, getPatients, registerPatient } from "../../api/patient";
@@ -92,6 +92,10 @@ function savePref(k: string, v: string) {
   try { localStorage.setItem(k, v); } catch { /* 저장 못 해도 이번 화면에선 적용 */ }
 }
 
+// 크롬(메모리 절약)이 안 보던 탭을 버렸다가 다시 연 페이지. 그동안 폴더를 못 읽었으니 설정 안내를 한 번 띄운다.
+const wasDiscarded = !!(document as Document & { wasDiscarded?: boolean }).wasDiscarded;
+const HINT_OFF_KEY = "axial_discard_hint_off";
+
 type Outcome = "saved" | "replaced" | "skipped";
 type SavedLog = { key: string; reg: string; date: string; od: string; os: string; at: Date; what: Outcome };
 
@@ -142,10 +146,10 @@ export default function AutoImportPanel({ slot }: {
   const [newFor, setNewFor] = useState<Item | null>(null);
   const [autoSave, setAutoSave] = useState(loadAuto);
   const [range, setRange] = useState(() => loadPref(RANGE_KEY, "recent", "all"));
+  const [hint, setHint] = useState(() => wasDiscarded && loadPref(HINT_OFF_KEY, "0", "1") === "0");
   const [dupMode, setDupMode] = useState(() => loadPref(DUP_KEY, "skip", "replace"));
   /** 자동 저장한 것 - 줄이 바로 사라지니 무엇이 들어갔는지 여기서 확인한다. */
   const [savedLog, setSavedLog] = useState<SavedLog[]>([]);
-  const autoChain = useRef<Promise<void>>(Promise.resolve());
   const inProgress = useRef(new Set<string>());
   const latest = useRef({ patients, defaultInstrument, instruments, items, autoSave, dupMode });
   latest.current = { patients, defaultInstrument, instruments, items, autoSave, dupMode };
@@ -174,6 +178,8 @@ export default function AutoImportPanel({ slot }: {
     try {
       const { extractText } = await import("../../lib/axial_import/extract");
       const text = await extractText(file);
+      // 로컬에서만: 같은 파일이 다르게 읽힐 때 원문을 비교하려고. 운영에선 환자 정보라 남기지 않는다.
+      if (import.meta.env.DEV) console.info("axial OCR", file.name, "\n" + text);
       const report = parseAxialReport(text);
       if (report == null) {
         // 같은 폴더에 다른 검사 결과도 떨어진다. 다시 OCR 하지 않게 끝낸 것으로 기억하되,
@@ -204,11 +210,10 @@ export default function AutoImportPanel({ slot }: {
       // 검사일이나 장비를 결과지에서 못 읽어 짐작으로 채운 경우는 사람이 확인한다.
       const next = { ...item, ...ready } as Item;
       if (latest.current.autoSave && report.date && instrument && canSave(next)) {
-        // 한꺼번에 들어온 파일(같은 검사의 PDF·JPG 등)이 동시에 '같은 날 측정 없음'을 보고 두 번 저장하지 않게
-        // 자동 저장은 하나씩 차례로 한다.
-        const run = autoChain.current.then(() => confirm(next, "auto"));
-        autoChain.current = run.then(() => undefined, () => undefined);
-        const what = await run;
+        // 한꺼번에 들어온 파일(같은 검사의 PDF·JPG 등)이나 같은 사이트를 연 다른 탭이 동시에
+        // '같은 날 측정 없음'을 보고 두 번 저장하지 않게, 자동 저장은 탭을 통틀어 하나씩 차례로 한다.
+        // 뒤에 선 쪽은 앞에서 저장한 값을 보고 '같은 값'으로 건너뛴다.
+        const what = await navigator.locks.request("axial-auto-save", () => confirm(next, "auto"));
         if (what) {
           setSavedLog((xs) => [{ key, reg: regNo ?? "", date: next.date, od: next.od, os: next.os, at: new Date(), what }, ...xs].slice(0, 10));
         }
@@ -227,7 +232,7 @@ export default function AutoImportPanel({ slot }: {
       .catch(console.error);
   }, [supported]);
 
-  // 10초마다 훑기 (환자 목록이 있어야 매칭이 된다)
+  // 10초마다 + 탭을 다시 볼 때 훑기 (환자 목록이 있어야 매칭이 된다)
   const patientsReady = patientQuery.isSuccess && instrumentQuery.isSuccess;
   useEffect(() => {
     if (!folder?.granted || !patientsReady) return;
@@ -260,7 +265,13 @@ export default function AutoImportPanel({ slot }: {
     };
     scan();
     const id = setInterval(scan, SCAN_MS);
-    return () => clearInterval(id);
+    // 뒤에 있던 탭은 크롬이 타이머를 1분 정도로 늦추니, 다시 보는 순간 바로 한 번 읽는다.
+    const onShow = () => { if (document.visibilityState === "visible") scan(); };
+    document.addEventListener("visibilitychange", onShow);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onShow);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [folder, patientsReady, range]);
 
@@ -388,13 +399,47 @@ export default function AutoImportPanel({ slot }: {
   const others = items.filter((x) => x.status === "other");
   const regOf = (id?: string) => patients.find((p) => p.id === id)?.registration_number;
 
+  // 폴더를 연결한 사람에게만(다른 의사에겐 상관없는 안내). 권한이 풀렸으면 빨간 버튼으로 다시 허용한 뒤에 띄운다.
+  const discardHint = (
+    <Dialog open={hint && !!folder?.granted} onClose={() => setHint(false)} fullWidth maxWidth="xs">
+      <DialogTitle>{t("결과 읽기가 멈춰 있었습니다", "Result reading was paused")}</DialogTitle>
+      <DialogContent>
+        <p>{t("크롬이 한동안 안 본 이 탭을 잠재워서, 그동안 결과 폴더를 읽지 못했습니다. 지금은 다시 읽고 있습니다.",
+          "Chrome put this tab to sleep, so the results folder was not read meanwhile. It is reading again now.")}</p>
+        <p>{t("다른 창을 보고 있어도 계속 읽게 하려면:", "To keep reading in the background:")}<br />
+          <b>{t("크롬 설정 → 성능 → \"항상 활성 상태로 유지할 사이트\"", "Chrome Settings → Performance → \"Always keep these sites active\"")}</b>
+          {t(`에 ${window.location.host} 추가`, ` → add ${window.location.host}`)}</p>
+      </DialogContent>
+      <DialogActions>
+        <GhostButton onClick={() => { savePref(HINT_OFF_KEY, "1"); setHint(false); }}>{t("다시 보지 않기", "Don't show again")}</GhostButton>
+        <SmallButton onClick={() => setHint(false)}>{t("확인", "OK")}</SmallButton>
+      </DialogActions>
+    </Dialog>
+  );
+
   if (!slot) {
+    // 크롬을 다시 켜면 폴더 권한을 다시 물어야 한다. 환자 목록이 아닌 화면에서도 알아야 읽기가 멈춘 줄 안다.
+    if (folder && !folder.granted) {
+      return (
+        <>
+          {discardHint}
+          <AlertBadge type="button" onClick={regrant}>
+            {t("안축장 결과 폴더를 다시 허용해 주세요", "Allow the axial results folder again")}
+          </AlertBadge>
+        </>
+      );
+    }
     const waiting = items.filter((x) => x.status === "ready" || x.status === "error").length;
-    return waiting > 0 ? (
-      <Badge to="/axial_length_growth/healthcare_professional">
-        {t(`안축장 결과 확인 대기 ${waiting}건`, `${waiting} axial result(s) to review`)} →
-      </Badge>
-    ) : null;
+    return (
+      <>
+        {discardHint}
+        {waiting > 0 && (
+          <Badge to="/axial_length_growth/healthcare_professional">
+            {t(`안축장 결과 확인 대기 ${waiting}건`, `${waiting} axial result(s) to review`)} →
+          </Badge>
+        )}
+      </>
+    );
   }
 
   return createPortal(
@@ -579,6 +624,7 @@ export default function AutoImportPanel({ slot }: {
         </Table>
       )}
 
+      {discardHint}
       {newFor && (
         <NewPatientDialog
           item={newFor}
@@ -693,7 +739,7 @@ const Form = styled.div`
   input, select { height: 40px; padding: 0 10px; font-size: 16px; border: 1px solid #d0d0d5; border-radius: 8px; color: #1d1d1f; }
 `;
 
-const Badge = styled(Link)`
+const badgeCss = css`
   position: fixed;
   right: 20px;
   bottom: 20px;
@@ -706,6 +752,13 @@ const Badge = styled(Link)`
   font-weight: 600;
   text-decoration: none;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+`;
+const Badge = styled(Link)`${badgeCss}`;
+const AlertBadge = styled.button`
+  ${badgeCss}
+  border: 0;
+  cursor: pointer;
+  background: #d93025;
 `;
 
 const Panel = styled.div<{ $over: boolean }>`
