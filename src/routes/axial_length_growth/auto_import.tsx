@@ -402,13 +402,13 @@ export default function AutoImportPanel({ slot }: {
   // 폴더를 연결한 사람에게만(다른 의사에겐 상관없는 안내). 권한이 풀렸으면 빨간 버튼으로 다시 허용한 뒤에 띄운다.
   const discardHint = (
     <Dialog open={hint && !!folder?.granted} onClose={() => setHint(false)} fullWidth maxWidth="xs">
-      <DialogTitle>{t("결과 읽기가 멈춰 있었습니다", "Result reading was paused")}</DialogTitle>
+      <DialogTitle>{t("안축장 결과를 잠시 못 읽었습니다", "Axial results were paused")}</DialogTitle>
       <DialogContent>
-        <p>{t("크롬이 한동안 안 본 이 탭을 잠재워서, 그동안 결과 폴더를 읽지 못했습니다. 지금은 다시 읽고 있습니다.",
-          "Chrome put this tab to sleep, so the results folder was not read meanwhile. It is reading again now.")}</p>
-        <p>{t("다른 창을 보고 있어도 계속 읽게 하려면:", "To keep reading in the background:")}<br />
-          <b>{t("크롬 설정 → 성능 → \"항상 활성 상태로 유지할 사이트\"", "Chrome Settings → Performance → \"Always keep these sites active\"")}</b>
-          {t(`에 ${window.location.host} 추가`, ` → add ${window.location.host}`)}</p>
+        <p>{t("창을 오래 안 보면 크롬이 이 탭을 멈춥니다. 밀린 결과는 지금 읽고 있습니다.",
+          "Chrome pauses tabs left in the background. Catching up now.")}</p>
+        <p>{t("계속 읽게 하려면 크롬 설정 > 성능 > '항상 활성 상태로 유지할 사이트'에 ",
+          "To keep it running: Chrome Settings > Performance > 'Always keep these sites active' > add ")}
+          <b>{window.location.host}</b>{t("를 추가해 주세요.", ".")}</p>
       </DialogContent>
       <DialogActions>
         <GhostButton onClick={() => { savePref(HINT_OFF_KEY, "1"); setHint(false); }}>{t("다시 보지 않기", "Don't show again")}</GhostButton>
