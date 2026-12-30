@@ -92,6 +92,10 @@ function savePref(k: string, v: string) {
   try { localStorage.setItem(k, v); } catch { /* 저장 못 해도 이번 화면에선 적용 */ }
 }
 
+// 크롬(메모리 절약)이 안 보던 탭을 버렸다가 다시 연 페이지. 그동안 폴더를 못 읽었으니 설정 안내를 한 번 띄운다.
+const wasDiscarded = !!(document as Document & { wasDiscarded?: boolean }).wasDiscarded;
+const HINT_OFF_KEY = "axial_discard_hint_off";
+
 type Outcome = "saved" | "replaced" | "skipped";
 type SavedLog = { key: string; reg: string; date: string; od: string; os: string; at: Date; what: Outcome };
 
@@ -142,6 +146,7 @@ export default function AutoImportPanel({ slot }: {
   const [newFor, setNewFor] = useState<Item | null>(null);
   const [autoSave, setAutoSave] = useState(loadAuto);
   const [range, setRange] = useState(() => loadPref(RANGE_KEY, "recent", "all"));
+  const [hint, setHint] = useState(() => wasDiscarded && loadPref(HINT_OFF_KEY, "0", "1") === "0");
   const [dupMode, setDupMode] = useState(() => loadPref(DUP_KEY, "skip", "replace"));
   /** 자동 저장한 것 - 줄이 바로 사라지니 무엇이 들어갔는지 여기서 확인한다. */
   const [savedLog, setSavedLog] = useState<SavedLog[]>([]);
@@ -174,6 +179,8 @@ export default function AutoImportPanel({ slot }: {
     try {
       const { extractText } = await import("../../lib/axial_import/extract");
       const text = await extractText(file);
+      // 로컬에서만: 같은 파일이 다르게 읽힐 때 원문을 비교하려고. 운영에선 환자 정보라 남기지 않는다.
+      if (import.meta.env.DEV) console.info("axial OCR", file.name, "\n" + text);
       const report = parseAxialReport(text);
       if (report == null) {
         // 같은 폴더에 다른 검사 결과도 떨어진다. 다시 OCR 하지 않게 끝낸 것으로 기억하되,
@@ -394,21 +401,47 @@ export default function AutoImportPanel({ slot }: {
   const others = items.filter((x) => x.status === "other");
   const regOf = (id?: string) => patients.find((p) => p.id === id)?.registration_number;
 
+  // 폴더를 연결한 사람에게만(다른 의사에겐 상관없는 안내).
+  const discardHint = (
+    <Dialog open={hint && !!folder} onClose={() => setHint(false)} fullWidth maxWidth="xs">
+      <DialogTitle>{t("결과 읽기가 멈춰 있었습니다", "Result reading was paused")}</DialogTitle>
+      <DialogContent>
+        <p>{t("크롬이 한동안 안 본 이 탭을 잠재워서, 그동안 결과 폴더를 읽지 못했습니다. 지금은 다시 읽고 있습니다.",
+          "Chrome put this tab to sleep, so the results folder was not read meanwhile. It is reading again now.")}</p>
+        <p>{t("다른 창을 보고 있어도 계속 읽게 하려면:", "To keep reading in the background:")}<br />
+          <b>{t("크롬 설정 → 성능 → \"항상 활성 상태로 유지할 사이트\"", "Chrome Settings → Performance → \"Always keep these sites active\"")}</b>
+          {t(`에 ${window.location.host} 추가`, ` → add ${window.location.host}`)}</p>
+      </DialogContent>
+      <DialogActions>
+        <GhostButton onClick={() => { savePref(HINT_OFF_KEY, "1"); setHint(false); }}>{t("다시 보지 않기", "Don't show again")}</GhostButton>
+        <SmallButton onClick={() => setHint(false)}>{t("확인", "OK")}</SmallButton>
+      </DialogActions>
+    </Dialog>
+  );
+
   if (!slot) {
     // 크롬을 다시 켜면 폴더 권한을 다시 물어야 한다. 환자 목록이 아닌 화면에서도 알아야 읽기가 멈춘 줄 안다.
     if (folder && !folder.granted) {
       return (
-        <AlertBadge type="button" onClick={regrant}>
-          {t("안축장 결과 폴더를 다시 허용해 주세요", "Allow the axial results folder again")}
-        </AlertBadge>
+        <>
+          {discardHint}
+          <AlertBadge type="button" onClick={regrant}>
+            {t("안축장 결과 폴더를 다시 허용해 주세요", "Allow the axial results folder again")}
+          </AlertBadge>
+        </>
       );
     }
     const waiting = items.filter((x) => x.status === "ready" || x.status === "error").length;
-    return waiting > 0 ? (
-      <Badge to="/axial_length_growth/healthcare_professional">
-        {t(`안축장 결과 확인 대기 ${waiting}건`, `${waiting} axial result(s) to review`)} →
-      </Badge>
-    ) : null;
+    return (
+      <>
+        {discardHint}
+        {waiting > 0 && (
+          <Badge to="/axial_length_growth/healthcare_professional">
+            {t(`안축장 결과 확인 대기 ${waiting}건`, `${waiting} axial result(s) to review`)} →
+          </Badge>
+        )}
+      </>
+    );
   }
 
   return createPortal(
@@ -593,6 +626,7 @@ export default function AutoImportPanel({ slot }: {
         </Table>
       )}
 
+      {discardHint}
       {newFor && (
         <NewPatientDialog
           item={newFor}
