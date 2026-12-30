@@ -399,9 +399,9 @@ export default function AutoImportPanel({ slot }: {
   const others = items.filter((x) => x.status === "other");
   const regOf = (id?: string) => patients.find((p) => p.id === id)?.registration_number;
 
-  // 폴더를 연결한 사람에게만(다른 의사에겐 상관없는 안내).
+  // 폴더를 연결한 사람에게만(다른 의사에겐 상관없는 안내). 권한이 풀렸으면 빨간 버튼으로 다시 허용한 뒤에 띄운다.
   const discardHint = (
-    <Dialog open={hint && !!folder} onClose={() => setHint(false)} fullWidth maxWidth="xs">
+    <Dialog open={hint && !!folder?.granted} onClose={() => setHint(false)} fullWidth maxWidth="xs">
       <DialogTitle>{t("결과 읽기가 멈춰 있었습니다", "Result reading was paused")}</DialogTitle>
       <DialogContent>
         <p>{t("크롬이 한동안 안 본 이 탭을 잠재워서, 그동안 결과 폴더를 읽지 못했습니다. 지금은 다시 읽고 있습니다.",
